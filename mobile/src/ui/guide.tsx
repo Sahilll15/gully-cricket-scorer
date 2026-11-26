@@ -3,6 +3,7 @@ import { View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Check, CircleHelp, Lightbulb, X } from "lucide-react-native";
 import { GLOSSARY } from "@shared/glossary";
+import { LIVE_TIPS, pickLiveTip, type LiveTip } from "@shared/nudges";
 import { useStore } from "@/lib/store";
 import { C, Card, Press, Sheet, Txt, tw } from "./ui";
 
@@ -20,6 +21,27 @@ export function FirstBallCoach({ show }: { show: boolean }) {
       <Lightbulb size={18} color={C.sun} strokeWidth={2.2} />
       <Txt style={tw`flex-1 text-[13px] leading-5 text-teal`}>Tap what happened on each ball. Wrong tap? Hit Undo.</Txt>
       <Press onPress={() => { set("gully-coach-live"); setSeen(true); }} accessibilityLabel="Dismiss tip"><X size={16} color={C.mute} strokeWidth={2.2} /></Press>
+    </View>
+  );
+}
+
+const TIP_IDS = Object.keys(LIVE_TIPS) as LiveTip[];
+const tipKey = (t: LiveTip) => `gully-tip-${t}`;
+
+/** One-time scoring tips, one at a time, each dismissed for good. Sits above the keypad, never over it. */
+export function LiveTips({ legal, ballsThisOver, canChangeOvers }: { legal: number; ballsThisOver: number; canChangeOvers: boolean }) {
+  const [seen, setSeen] = useState<Set<LiveTip> | null>(null);
+  useEffect(() => {
+    void Promise.all(TIP_IDS.map((t) => get(tipKey(t)))).then((v) => setSeen(new Set(TIP_IDS.filter((_, i) => !!v[i]))));
+  }, []);
+  const tip = seen && pickLiveTip(seen, { legal, ballsThisOver, canChangeOvers });
+  if (!tip) return null;
+  const dismiss = () => { set(tipKey(tip)); setSeen((s) => new Set([...(s ?? []), tip])); };
+  return (
+    <View style={[tw`mt-2 flex-row items-center gap-3 rounded-2xl px-3 py-2.5`, { backgroundColor: C.sunSoft, borderWidth: 1, borderColor: "rgba(255,138,61,0.35)" }]}>
+      <Lightbulb size={18} color={C.sun} strokeWidth={2.2} />
+      <Txt style={tw`flex-1 text-[13px] leading-5 text-teal`}>{LIVE_TIPS[tip]}</Txt>
+      <Press onPress={dismiss} accessibilityLabel="Got it, hide this tip" hitSlop={12} haptic={false}><X size={16} color={C.mute} strokeWidth={2.2} /></Press>
     </View>
   );
 }

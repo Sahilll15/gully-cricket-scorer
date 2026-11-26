@@ -1,7 +1,9 @@
-import { useRef, useState } from "react";
-import { Animated, Linking, PanResponder, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Animated, BackHandler, Linking, PanResponder, Platform, TextInput, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BookOpen, ChevronRight, Plus, Radio, Wallet, X } from "lucide-react-native";
+import { BookOpen, ChevronRight, CircleHelp, CloudUpload, Plus, Radio, Wallet, X } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { matchTotals } from "@shared/stats";
 import * as E from "@shared/engine/engine";
@@ -15,11 +17,13 @@ import { track } from "@/lib/track";
 import { EV } from "@shared/events";
 import { AdBanner } from "@/ui/AdBanner";
 import { TapeBall } from "@/ui/gully";
-import { showIntro } from "@/ui/Onboarding";
+import { HelpSheet } from "@/ui/help";
+import { accountsSupported, useAccount } from "@/lib/account";
+import { BACKUP_PROMO_TEXT, parseStamp, showBackupPromo } from "@shared/nudges";
 import { GettingStarted } from "@/ui/guide";
 import { demoMatch } from "@/lib/demo";
 import { Badge, C, Card, LivePill, Num, ConfirmSheet, Page, Press, PrimaryButton, SectionTitle, Sheet, Txt, tw } from "@/ui/ui";
-import { AccountButton } from "./accountUi";
+import { AccountButton, AccountSheet } from "./accountUi";
 import { seriesNames, SeriesNext } from "./Series";
 import { NextGameCard } from "./nextGameUi";
 
@@ -85,6 +89,28 @@ function LiveRow({ m }: { m: Match }) {
   );
 }
 
+const PROMO_KEY = "gully-backup-promo-off";
+
+/** Nudges a signed-out phone with a few matches to sign in. Dismissing snoozes it for 14 days. */
+function BackupPromo({ onSignIn }: { onSignIn: () => void }) {
+  const signedIn = useAccount((s) => !!(s.phone || s.google));
+  const count = useStore((s) => s.matches.length);
+  const [off, setOff] = useState<number | null | undefined>(undefined);
+  useEffect(() => { void AsyncStorage.getItem(PROMO_KEY).then((v) => setOff(parseStamp(v))).catch(() => setOff(null)); }, []);
+  if (off === undefined || !showBackupPromo({ supported: accountsSupported, signedIn, matches: count, dismissedAt: off, now: Date.now() })) return null;
+  const dismiss = () => { const t = Date.now(); setOff(t); void AsyncStorage.setItem(PROMO_KEY, String(t)).catch(() => {}); };
+  return (
+    <View style={[tw`flex-row items-center gap-3 rounded-[20px] p-3.5`, { backgroundColor: C.sunSoft, borderWidth: 1, borderColor: "rgba(255,138,61,0.35)" }]}>
+      <CloudUpload size={20} color={C.sun} strokeWidth={2} />
+      <Txt style={tw`flex-1 text-[13px] leading-5 text-teal`}>{BACKUP_PROMO_TEXT}</Txt>
+      <Press onPress={onSignIn} accessibilityLabel="Sign in to back up your matches" style={tw`min-h-10 rounded-full bg-sun px-3.5 items-center justify-center`}>
+        <Txt style={tw`text-[13px] font-semibold text-ink`}>Sign in</Txt>
+      </Press>
+      <Press onPress={dismiss} accessibilityLabel="Hide for now" hitSlop={12} haptic={false}><X size={16} color={C.mute} strokeWidth={2.2} /></Press>
+    </View>
+  );
+}
+
 export default function Home() {
   const { matches, go, watchMatch, series, me, openPlayer, setMe } = useStore();
   const tip = tipLink(process.env.EXPO_PUBLIC_TIP_UPI, "Sahil Chalke");
@@ -93,6 +119,20 @@ export default function Home() {
   const [ask, setAsk] = useState(false);
   const [code, setCode] = useState("");
   const [focus, setFocus] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [signIn, setSignIn] = useState(false);
+  const [exit, setExit] = useState(false);
+  // Read fresh on every press; the listener itself is only added while Home is focused.
+  const closeOpen = useRef<() => boolean>(() => false);
+  closeOpen.current = () => {
+    if (ask) setAsk(false); else if (help) setHelp(false); else if (signIn) setSignIn(false); else if (exit) setExit(false); else return false;
+    return true;
+  };
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { if (!closeOpen.current()) setExit(true); return true; });
+    return () => sub.remove();
+  }, []));
   const live = matches.filter((m) => m.status === "live" || m.status === "break");
   const done = matches.filter((m) => m.status === "done").slice(0, 3);
   const sums = matchTotals(matches);
@@ -112,7 +152,12 @@ export default function Home() {
               Score every ball.{"\n"}<Txt style={tw`text-teal`}>No login needed.</Txt>
             </Txt>
           </View>
-          <AccountButton />
+          <View style={tw`flex-row items-center gap-2`}>
+            <Press onPress={() => setHelp(true)} accessibilityLabel="Help" style={tw`h-11 w-11 items-center justify-center rounded-full border border-line bg-panel`}>
+              <CircleHelp size={19} color={C.fg} strokeWidth={2} />
+            </Press>
+            <AccountButton />
+          </View>
         </View>
         {matches.length > 0 && (
           <View style={tw`mt-4 flex-row gap-2`}>
@@ -156,6 +201,7 @@ export default function Home() {
           </View>
         )}
         {done.map((m) => <MatchCard key={m.id} m={m} />)}
+        <BackupPromo onSignIn={() => setSignIn(true)} />
         {!matches.length && (
           <Card style={tw`items-center py-7`}>
             <View style={tw`h-12 w-12 rounded-full border border-line bg-key items-center justify-center`}>
@@ -207,8 +253,9 @@ export default function Home() {
             <Txt style={tw`text-[14px] font-medium text-fg`}>Enjoying the app? Tip the developer</Txt>
           </Press>
         )}
-        <Press onPress={showIntro} accessibilityLabel="How it works" style={tw`self-center py-2`}>
-          <Txt style={tw`text-[13px] font-medium text-mute`}>How it works</Txt>
+        <Press onPress={() => setHelp(true)} accessibilityLabel="Help and feedback" style={tw`min-h-11 flex-row items-center gap-1.5 self-center px-3`}>
+          <CircleHelp size={15} color={C.mute} strokeWidth={2} />
+          <Txt style={tw`text-[13px] font-medium text-mute`}>Help and feedback</Txt>
         </Press>
         <AdBanner />
       </View>
@@ -225,6 +272,9 @@ export default function Home() {
           </View>
         </Sheet>
       )}
+      {help && <HelpSheet onClose={() => setHelp(false)} />}
+      {signIn && <AccountSheet onClose={() => setSignIn(false)} />}
+      {exit && <ConfirmSheet title="Exit Gully Scorer?" yes="Exit" onYes={() => BackHandler.exitApp()} onClose={() => setExit(false)} />}
     </Page>
   );
 }

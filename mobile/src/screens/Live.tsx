@@ -12,7 +12,7 @@ import { useLivePrefs, type LivePrefs } from "@/lib/livePrefs";
 import { say } from "@/lib/speak";
 import { BowlerSheet, EditBallSheet, FrenchNextSheet, Note, OpenersSheet, OversSheet, RainSheet, RetireSheet, SoloTable, SoloTurnSheet, WicketSheet } from "./sheets";
 import { AddPlayerSheet, BallLostSheet, ChangeLogSheet, Chip, DidRunSheet, OverthrowSheet, PairsStrip, PenaltySheet, PlayerLeftSheet, RulesSheet, TurfChip, TurfSheet, WagonSheet } from "./liveSheets";
-import { FirstBallCoach } from "@/ui/guide";
+import { FirstBallCoach, LiveTips } from "@/ui/guide";
 import { BallChip, Beams, Board, buzz, C, Card, ChaseRing, ConfirmSheet, IconButton, LiveDot, LivePill, Num, Press, PrimaryButton, Sheet, Toggle, Txt, tw, NotFound } from "@/ui/ui";
 import { Crease } from "@/ui/gully";
 import { listen, parse, voiceSupported } from "@/lib/voice";
@@ -302,6 +302,7 @@ export default function Live() {
             )}
           </View>
           <FirstBallCoach show={st.legal === 0 && idx === 0 && useStore.getState().matches.length <= 1} />
+          {!locked && m.status === "live" && <LiveTips legal={st.legal} ballsThisOver={thisOver.length} canChangeOvers={!inn.superOver && !test && !solo} />}
           {((st.freeHit && m.status === "live") || badges.length > 0 || !!turf) && (
             <View style={tw`mt-3 flex-row flex-wrap gap-2`}>
               {st.freeHit && m.status === "live" && (

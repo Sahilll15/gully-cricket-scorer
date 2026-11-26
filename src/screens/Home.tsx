@@ -3,6 +3,7 @@ import * as E from "../engine/engine";
 import { cleanCode, liveSupported } from "../live";
 import { InstallCard } from "../install";
 import { AccountButton } from "../accountUi";
+import { BackupPromo, HelpSheet } from "../helpUi";
 import { NextGameCard } from "../nextGameUi";
 import type { Match } from "../engine/types";
 import { useStore } from "../store";
@@ -80,6 +81,7 @@ export default function Home() {
   const going = series.filter((s) => { const sc = seriesScore(s, matches); return sc.current || sc.next !== null; }).slice(0, 2);
   const [ask, setAsk] = useState(false);
   const [code, setCode] = useState("");
+  const [help, setHelp] = useState(false);
   const live = matches.filter((m) => m.status === "live" || m.status === "break");
   const done = matches.filter((m) => m.status === "done").slice(0, 3);
   const sums = matchTotals(matches);
@@ -88,7 +90,12 @@ export default function Home() {
   return (
     <div className="min-h-screen pb-28">
       <header className="header-glow rounded-b-[36px] border-b border-line px-5 pb-6 pt-[max(22px,env(safe-area-inset-top))]">
-        <div className="flex items-center justify-between"><p className="text-sm font-semibold text-sun">GULLY SCORER</p><AccountButton /></div>
+        <div className="flex items-center justify-between"><p className="text-sm font-semibold text-sun">GULLY SCORER</p>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setHelp(true)} aria-label="Help" className="press grid h-10 w-10 place-items-center rounded-full border border-line bg-key text-sm font-bold text-fg">?</button>
+            <AccountButton />
+          </div>
+        </div>
         <h1 className="mt-1 text-[34px] font-extrabold leading-[1.05] text-fg">Score every ball.<br /><span className="text-sun">No login needed.</span></h1>
         {matches.length > 0 && (
           <div className="mt-4 grid grid-cols-4 gap-2">
@@ -119,6 +126,7 @@ export default function Home() {
           </div>
         )}
         {done.map((m) => <MatchCard key={m.id} m={m} />)}
+        <BackupPromo />
         {!matches.length && (
           <Card className="text-center">
             <p className="text-4xl">🏏</p>
@@ -161,6 +169,7 @@ export default function Home() {
         {tip && (
           <a href={tip} onClick={() => track(EV.tip_open)} className="press block rounded-3xl border border-line bg-panel p-4 text-center text-sm font-semibold text-fg">Enjoying the app? Tip the developer</a>
         )}
+        <button type="button" onClick={() => setHelp(true)} className="press mx-auto block min-h-11 px-3 text-[13px] font-medium text-mute">Help and feedback</button>
       </main>
       {ask && (
         <Sheet title="Watch a live match" onClose={() => setAsk(false)}>
@@ -172,6 +181,7 @@ export default function Home() {
           </form>
         </Sheet>
       )}
+      {help && <HelpSheet onClose={() => setHelp(false)} />}
       <AdBox />
       <BottomNav />
     </div>
