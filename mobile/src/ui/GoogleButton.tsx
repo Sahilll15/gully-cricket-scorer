@@ -18,7 +18,7 @@ export function GoogleG({ size = 20 }: { size?: number }) {
 export function GoogleButton({ onPress, busy }: { onPress: () => void; busy?: boolean }) {
   return (
     <Press onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityLabel="Continue with Google"
-      style={[tw`min-h-14 flex-row items-center justify-center gap-3 rounded-2xl border px-4`, { backgroundColor: "#131314", borderColor: "#8E918F" }]}>
+      style={[tw`min-h-12 flex-row items-center justify-center gap-3 rounded-2xl border px-4`, { backgroundColor: "#131314", borderColor: "#8E918F" }]}>
       <View style={tw`h-5 w-5 items-center justify-center`}>{busy ? <ActivityIndicator size="small" color="#E3E3E3" /> : <GoogleG />}</View>
       <Txt style={[tw`text-[15px] font-medium`, { color: "#E3E3E3" }]}>Continue with Google</Txt>
     </Press>

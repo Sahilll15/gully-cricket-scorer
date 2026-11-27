@@ -24,7 +24,7 @@ import { ChevronRight, Merge, Pencil, Share2, Users, X } from "lucide-react-nati
 import { AddFromGroup, GroupsSheet } from "./groups";
 import { pickPhoto } from "@/lib/photo";
 import { validPhoto } from "@shared/photo";
-import { Badge, C, Card, ConfirmSheet, GhostButton, Header, Num, Page, Press, PrimaryButton, SectionTitle, Segmented, Sheet, tw, Txt } from "@/ui/ui";
+import { Badge, ButtonRow, C, Card, ConfirmSheet, GhostButton, Header, Num, Page, Press, PrimaryButton, SectionTitle, Segmented, Sheet, tw, Txt } from "@/ui/ui";
 
 const FONTS = { "400": "Inter_400Regular", "500": "Inter_500Medium", "600": "Inter_600SemiBold", "700": "Inter_700Bold" } as const;
 
@@ -156,8 +156,8 @@ export function Teams() {
       <View style={tw`gap-3 px-4 pt-4`}>
         <View style={tw`flex-row gap-2`}>
           <TextField value={name} onChangeText={setName} placeholder="New team name" maxLength={18} outline weight="600"
-            onSubmitEditing={create} returnKeyType="done" style={tw`min-h-14 flex-1`} />
-          <Press onPress={create} style={tw`min-h-14 rounded-[18px] bg-sun px-5 items-center justify-center`}>
+            onSubmitEditing={create} returnKeyType="done" style={tw`min-h-12 flex-1`} />
+          <Press onPress={create} style={tw`min-h-12 rounded-2xl bg-sun px-5 items-center justify-center`}>
             <Txt style={tw`font-semibold text-ink`}>Create</Txt>
           </Press>
         </View>
@@ -191,19 +191,21 @@ export function Teams() {
           </Press>
         ))}
         {!teams.length && <Txt style={tw`pt-6 text-center text-sm text-mute`}>Teams you play are saved here.</Txt>}
-        <View style={tw`flex-row gap-2 pt-2`}>
-          <View style={tw`flex-1`}><GhostButton onPress={() => setGroupsOpen(true)}>
-          <View style={tw`flex-row items-center gap-2`}>
-            <Users size={18} color={C.teal} strokeWidth={2} />
-            <Txt style={tw`font-medium text-fg`}>Player groups</Txt>
-          </View>
-        </GhostButton></View>
-          <View style={tw`flex-1`}><GhostButton onPress={() => setMerging(true)}>
-          <View style={tw`flex-row items-center gap-2`}>
-            <Merge size={18} color={C.teal} strokeWidth={2} />
-            <Txt style={tw`font-medium text-fg`}>Merge players</Txt>
-          </View>
-        </GhostButton></View>
+        <View style={tw`pt-2`}>
+          <ButtonRow labels={["Player groups", "Merge players"]} icon size={14}>
+            <GhostButton onPress={() => setGroupsOpen(true)}>
+              <View style={tw`flex-row items-center gap-2`}>
+                <Users size={18} color={C.teal} strokeWidth={2} />
+                <Txt numberOfLines={1} style={tw`text-[14px] font-medium text-fg`}>Player groups</Txt>
+              </View>
+            </GhostButton>
+            <GhostButton onPress={() => setMerging(true)}>
+              <View style={tw`flex-row items-center gap-2`}>
+                <Merge size={18} color={C.teal} strokeWidth={2} />
+                <Txt numberOfLines={1} style={tw`text-[14px] font-medium text-fg`}>Merge players</Txt>
+              </View>
+            </GhostButton>
+          </ButtonRow>
         </View>
       </View>
       {edit && <TeamEditor team={edit} onClose={() => setEdit(null)} />}
@@ -361,17 +363,15 @@ export function PlayerProfile() {
         <Txt style={tw`text-center text-sm text-mute`}>{matchesLine(p.matches, kind, year)}</Txt>
         {card.matches > 0 && <>
           <View ref={cardRef} collapsable={false} style={{ backgroundColor: C.cream }}><SkillCardView c={card} /></View>
-          <View style={tw`flex-row gap-2`}>
-            <View style={tw`flex-1`}>
-          <GhostButton disabled={sharing} onPress={() => void share()}>
-            <View style={tw`flex-row items-center gap-2`}>
-              <Share2 size={18} color={C.teal} strokeWidth={2} />
-              <Txt style={tw`font-medium text-fg`}>{sharing ? "One sec…" : "Share card"}</Txt>
-            </View>
-          </GhostButton>
-            </View>
-            {!!recap && <View style={tw`flex-1`}><GhostButton onPress={() => { track(EV.recap_share, { year: recapYear }); void sendText(recap); }}><Txt style={tw`font-medium text-fg`}>{`Share my ${recapYear}`}</Txt></GhostButton></View>}
-          </View>
+          <ButtonRow labels={recap ? ["Share card", `Share my ${recapYear}`] : ["Share card"]} icon size={14}>
+            <GhostButton disabled={sharing} onPress={() => void share()}>
+              <View style={tw`flex-row items-center gap-2`}>
+                <Share2 size={18} color={C.teal} strokeWidth={2} />
+                <Txt numberOfLines={1} style={tw`text-[14px] font-medium text-fg`}>{sharing ? "One sec…" : "Share card"}</Txt>
+              </View>
+            </GhostButton>
+            {!!recap && <GhostButton onPress={() => { track(EV.recap_share, { year: recapYear }); void sendText(recap); }}>{`Share my ${recapYear}`}</GhostButton>}
+          </ButtonRow>
         </>}
         <Card>
           <SectionTitle>Batting</SectionTitle>

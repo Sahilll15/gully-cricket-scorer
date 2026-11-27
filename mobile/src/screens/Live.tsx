@@ -61,8 +61,6 @@ export default function Live() {
   const [heard, setHeard] = useState("");
   const stopRef = useRef<() => void>(() => {});
   const topRef = useRef<ScrollViewInstance>(null);
-  const fit = useRef({ view: 0, content: 0 });
-  const nudge = () => { const over = fit.current.content - fit.current.view; if (over > 0 && over <= 56) topRef.current?.scrollToEnd({ animated: false }); };
   const latest = useRef(m);
   latest.current = m;
   const micOn = useRef(mic);
@@ -199,29 +197,20 @@ export default function Live() {
   const closeMore = (then: () => void) => () => { setMore(false); then(); };
 
   const strip = anyArmed ? (
-    <View style={tw`mb-2 min-h-11 flex-row items-center gap-2 rounded-full border border-sun bg-sun-soft pl-4 pr-1`}>
-      <Txt style={tw`flex-1 text-[13px] font-medium leading-tight text-fg`}>{armedText}: {armed === "wd" || armed === "nb" ? "tap runs taken, 0 if none" : wall ? "tap runs they ran too, 0 if none" : "tap runs they ran"}</Txt>
-      <Press onPress={clearMods} style={tw`min-h-9 items-center justify-center rounded-full bg-panel px-3`}>
-        <Txt style={tw`text-[13px] font-semibold text-teal`}>Cancel</Txt>
-      </Press>
-    </View>
-  ) : oddRuns ? (
-    <View style={tw`mb-2 min-h-11 flex-row items-center gap-2 rounded-full border border-line bg-panel pl-4 pr-1`}>
-      <Txt style={tw`flex-1 text-[13px] leading-tight text-teal`}>
-        {oddRuns.stay ? "Didn't cross: " : "Batters crossed: "}<Txt style={tw`font-semibold text-fg`}>{name(st.striker)}</Txt> on strike
-      </Txt>
-      <Press onPress={() => put(E.setCrossed(m, !!oddRuns.stay))} style={tw`min-h-9 items-center justify-center rounded-full border border-sun px-3`}>
-        <Txt style={tw`text-[13px] font-semibold text-sun`}>{oddRuns.stay ? "They crossed" : "Didn't cross"}</Txt>
+    <View style={tw`mb-2 min-h-11 flex-row items-center gap-2 rounded-[18px] border border-sun bg-sun-soft py-1 pl-3.5 pr-1`}>
+      <Txt maxFontSizeMultiplier={1.2} style={tw`flex-1 text-[12px] font-medium leading-4 text-fg`}>{armedText}: {armed === "wd" || armed === "nb" ? "tap runs taken, 0 if none" : wall ? "tap runs they ran too, 0 if none" : "tap runs they ran"}</Txt>
+      <Press onPress={clearMods} style={tw`min-h-9 items-center justify-center rounded-full bg-panel px-3.5`}>
+        <Txt maxFontSizeMultiplier={1.2} numberOfLines={1} style={tw`text-[13px] font-semibold text-teal`}>Cancel</Txt>
       </Press>
     </View>
   ) : null;
+  // A small toggle instead of a full row: most odd-run balls do cross, so it only needs a tap when they didn't.
+  const crossChip = oddRuns ? <Chip on={!!oddRuns.stay} onPress={() => put(E.setCrossed(m, !!oddRuns.stay))} a11y={oddRuns.stay ? "Batters didn't cross, tap if they crossed" : "Tap if batters didn't cross"}>Didn't cross</Chip> : null;
   const otChip = <Chip on={ot > 0} onPress={() => setPanel("ot")}>{ot > 0 ? `Overthrow +${ot}` : "Overthrow"}</Chip>;
   return (
     <View style={tw`flex-1 bg-cream`}>
       <Beams />
-      {/* When the keypad panel grows by a little, nudge the top area so the tools row stays in view. */}
-      <ScrollView ref={topRef} style={tw`flex-1`} contentContainerStyle={{ flexGrow: 1, paddingBottom: scoring ? 14 : 24 + insets.bottom }} keyboardShouldPersistTaps="handled"
-        onLayout={(e) => { fit.current.view = e.nativeEvent.layout.height; nudge(); }} onContentSizeChange={(_, h) => { fit.current.content = h; nudge(); }}>
+      <ScrollView ref={topRef} style={tw`flex-1`} contentContainerStyle={{ flexGrow: 1, paddingBottom: scoring ? 14 : 24 + insets.bottom }} keyboardShouldPersistTaps="handled">
         <View style={[tw`w-full self-center px-5`, { maxWidth: 480, paddingTop: Math.max(14, insets.top + 6) }]}>
           <View style={tw`flex-row items-center justify-between gap-3`}>
             <IconButton icon={ChevronLeft} onPress={() => go("home")} label="Back" size={38} />
@@ -395,16 +384,9 @@ export default function Live() {
                 figures={bowler ? `${E.oversText(bowler.legal, bpo)}-${bowler.maidens}-${bowler.runs}-${bowler.wickets}` : "0.0-0-0-0"}
                 umpire={ump?.name ?? null} rules={m.rules} onEdit={thisOver.length ? (i) => setEdit(overStart + eventIndex(inn.events, overStart, i)) : undefined} />
 
-              <View style={tw`mt-3 flex-row items-start justify-between`}>
-                <Tool onPress={() => redoBall(m.id)} icon={Redo2} label="Redo" disabled={!redo.length} />
-                {!solo && <Tool onPress={() => put(E.swapStrike(m))} icon={ArrowLeftRight} label="Swap" disabled={!st.nonStriker} />}
-                <Tool onPress={() => go("scorecard")} icon={ClipboardList} label="Scorecard" />
-                {liveSupported && <Tool onPress={() => setShare(true)} icon={Radio} label={m.live ? "Live on" : "Go live"} on={!!m.live} />}
-                <Tool onPress={() => setMore(true)} icon={MoreHorizontal} label="More" />
-              </View>
               {canDeclare && (
                 <Press onPress={() => setEnding(true)} disabled={waiting}
-                  style={tw`mt-3 min-h-12 w-full items-center justify-center rounded-[18px] border border-line`}>
+                  style={tw`mt-3 min-h-11 w-full items-center justify-center rounded-2xl border border-line px-4`}>
                   <Txt style={tw`text-[14px] font-medium text-fg`}>Declare {batTeam.name}'s innings</Txt>
                 </Press>
               )}
@@ -416,8 +398,16 @@ export default function Live() {
       {scoring && (
         <View style={[tw`rounded-t-[28px] border-t px-3.5 pt-3`, { backgroundColor: "#0d0d12", borderColor: "#24242d", paddingBottom: Math.max(18, insets.bottom + 10) }]}>
           <View style={[tw`w-full self-center`, { maxWidth: 480 }]}>
-            {/* With only the overthrow chip, the strip takes its row so the keypad doesn't grow over the tools. */}
-            {(anyArmed || oddRuns) && !mustTouch && !m.rules.missesOut && !walls.length ? (
+            {/* Tools sit in the fixed panel so a tall top area can never push them out of view. */}
+            <View style={tw`-mt-1 mb-2 flex-row items-center justify-between border-b border-line pb-1.5`}>
+              <Tool onPress={() => redoBall(m.id)} icon={Redo2} label="Redo" disabled={!redo.length} />
+              {!solo && <Tool onPress={() => put(E.swapStrike(m))} icon={ArrowLeftRight} label="Swap" disabled={!st.nonStriker} />}
+              <Tool onPress={() => go("scorecard")} icon={ClipboardList} label="Scorecard" />
+              {liveSupported && <Tool onPress={() => setShare(true)} icon={Radio} label={m.live ? "Live on" : "Go live"} on={!!m.live} />}
+              <Tool onPress={() => setMore(true)} icon={MoreHorizontal} label="More" />
+            </View>
+            {/* With only the overthrow chip, the strip takes its row so arming doesn't grow the panel. */}
+            {anyArmed && !mustTouch && !m.rules.missesOut && !walls.length ? (
               <View style={tw`flex-row items-center gap-1.5`}>
                 <View style={tw`flex-1`}>{strip}</View>
                 <View style={tw`mb-2`}>{otChip}</View>
@@ -434,6 +424,7 @@ export default function Live() {
                   <Txt style={{ fontSize: 12, fontWeight: wall === w ? "600" : "500", color: wall === w ? C.ink : C.teal }}>{K.SURFACE_NAME[w]} <Num style={{ fontSize: 12, color: wall === w ? C.ink : C.teal }}>{E.wallValue(m.rules, w)}</Num></Txt>
                 </Chip>
               ))}
+              {crossChip}
               {otChip}
             </ScrollView>
             {strip}
@@ -444,7 +435,7 @@ export default function Live() {
                 <ExtraPill key={x} onPress={() => setArmed(x)} disabled={waiting || !!armed} active={armed === x}
                   label={{ wd: "Wide", nb: "No ball", b: "Bye", lb: "Leg bye" }[x]} />
               ))}
-              <ExtraPill onPress={() => score(5)} disabled={waiting} num flex={0.7}
+              <ExtraPill onPress={() => score(5)} disabled={waiting} num flex={0}
                 label={anyArmed ? keyLabel(5) : "5"} a11y={`5, ${anyArmed ? keyLabel(5) : "Overthrow"}`} />
             </View>
             {/* The ring is a border the keypad always has, so arming never shifts the keys. */}
@@ -716,11 +707,11 @@ function ExtraPill({ label, onPress, active, disabled, num, flex = 1, a11y }: {
   const color = active ? C.ink : C.teal;
   return (
     <Press onPress={onPress} disabled={disabled} accessibilityLabel={a11y ?? label} accessibilityState={{ selected: !!active, disabled: !!disabled }}
-      style={[{ flex, minHeight: 38, borderRadius: 99, borderWidth: 1, borderColor: active ? C.sun : "#24242d", backgroundColor: active ? C.sun : "transparent",
-        alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }, active && { opacity: 1 }]}>
+      style={[{ flexGrow: flex, flexShrink: 1, flexBasis: "auto", minWidth: num ? 46 : 44, minHeight: 40, borderRadius: 99, borderWidth: 1, borderColor: active ? C.sun : "#24242d", backgroundColor: active ? C.sun : "transparent",
+        alignItems: "center", justifyContent: "center", paddingHorizontal: 10 }, active && { opacity: 1 }]}>
       {num
-        ? <Num style={{ fontSize: 13, color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{label}</Num>
-        : <Txt style={{ fontSize: 12, fontWeight: active ? "600" : "500", color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Txt>}
+        ? <Num style={{ fontSize: 13, color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.2}>{label}</Num>
+        : <Txt style={{ fontSize: 12, fontWeight: active ? "600" : "500", color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2}>{label}</Txt>}
     </Press>
   );
 }
@@ -752,11 +743,9 @@ function Key({ label, sub, onPress, kind = "plain", haptic = false, disabled, h,
 
 function Tool({ icon: I, label, onPress, disabled, on }: { icon: LucideIcon; label: string; onPress: () => void; disabled?: boolean; on?: boolean }) {
   return (
-    <Press onPress={onPress} disabled={disabled} accessibilityLabel={label} style={tw`flex-1 items-center gap-1`}>
-      <View style={[tw`h-10 w-10 items-center justify-center rounded-full border bg-panel`, { borderColor: on ? C.sun : C.line }]}>
-        <I size={18} color={on ? C.sun : C.teal} strokeWidth={2} />
-      </View>
-      <Txt style={tw`text-[10.5px] font-medium ${on ? "text-sun" : "text-mute"}`} numberOfLines={1}>{label}</Txt>
+    <Press onPress={onPress} disabled={disabled} accessibilityLabel={label} style={tw`min-h-11 flex-1 items-center justify-center gap-0.5`}>
+      <I size={18} color={on ? C.sun : C.teal} strokeWidth={2} />
+      <Txt style={tw`text-[10.5px] font-medium ${on ? "text-sun" : "text-mute"}`} numberOfLines={1} maxFontSizeMultiplier={1.1}>{label}</Txt>
     </Press>
   );
 }
@@ -777,9 +766,9 @@ function Row({ children, onPress, accent }: { children: ReactNode; onPress: () =
 /** Full-width secondary button: hairline-outlined or plain text with an optional icon. */
 function Wide({ children, onPress, border, mt, icon: I, color = "text-fg" }: { children: ReactNode; onPress: () => void; border?: boolean; mt?: boolean; icon?: LucideIcon; color?: string }) {
   return (
-    <Press onPress={onPress} style={tw`min-h-12 w-full flex-row items-center justify-center gap-2 rounded-[18px] ${border ? "border border-line" : ""} ${mt ? "mt-3" : ""}`}>
+    <Press onPress={onPress} style={tw`min-h-11 w-full flex-row items-center justify-center gap-2 rounded-2xl px-4 ${border ? "border border-line" : ""} ${mt ? "mt-2" : ""}`}>
       {I && <I size={18} color={color === "text-out" ? C.out : C.teal} strokeWidth={2.2} />}
-      <Txt style={tw`text-[15px] font-medium ${color}`}>{children}</Txt>
+      <Txt numberOfLines={1} style={[tw`text-[14px] font-medium ${color}`, { flexShrink: 1 }]}>{children}</Txt>
     </Press>
   );
 }

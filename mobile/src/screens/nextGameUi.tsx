@@ -11,7 +11,7 @@ import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
 import { sendText } from "@/lib/share";
-import { C, Card, ConfirmSheet, GhostButton, Num, Press, PrimaryButton, SectionTitle, Sheet, Txt, tw } from "@/ui/ui";
+import { ButtonRow, C, Card, ConfirmSheet, GhostButton, Num, Press, PrimaryButton, SectionTitle, Sheet, Txt, tw } from "@/ui/ui";
 import { TextField } from "./Teams";
 
 Notifications.setNotificationHandler({
@@ -146,13 +146,13 @@ export function NextGameCard() {
           </View>
         )}
       </Press>
-      <View style={tw`mt-3 flex-row gap-2`}>
-        <View style={tw`flex-1`}>
+      <View style={tw`mt-3`}>
+        <ButtonRow labels={["Share", "Edit"]} icon size={14}>
           <GhostButton onPress={() => { track(EV.next_game_share); track(EV.share, { what: "next_game" }); void sendText(nextGameText(live)); }}>
-            <View style={tw`flex-row items-center gap-2`}><Share2 size={18} color={C.sun} strokeWidth={2.2} /><Txt style={tw`font-medium text-fg`}>Share</Txt></View>
+            <View style={tw`flex-row items-center gap-2`}><Share2 size={18} color={C.sun} strokeWidth={2.2} /><Txt numberOfLines={1} style={tw`text-[14px] font-medium text-fg`}>Share</Txt></View>
           </GhostButton>
-        </View>
-        <View style={tw`flex-1`}><GhostButton onPress={() => setOpen(true)}>Edit</GhostButton></View>
+          <GhostButton onPress={() => setOpen(true)}>Edit</GhostButton>
+        </ButtonRow>
       </View>
     </Card>
     {sheet}

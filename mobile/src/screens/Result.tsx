@@ -9,7 +9,7 @@ import { canScore } from "@/lib/device";
 import { useMatch, useStore } from "@/lib/store";
 import { sendText, shareImage, sharePdf, shareText, type ImageKind } from "@/lib/share";
 import { AdBanner } from "@/ui/AdBanner";
-import { Badge, Board, C, Card, GhostButton, Header, Num, Page, Press, PrimaryButton, ScoreHero, Sheet, Txt, tw, NotFound } from "@/ui/ui";
+import { Badge, Board, ButtonRow, C, Card, GhostButton, Header, Num, Page, Press, PrimaryButton, ScoreHero, Sheet, Txt, tw, NotFound } from "@/ui/ui";
 import { SmallCard } from "@/ui/ScorecardImages";
 import { MatchPoster, WinnerPoster } from "@/ui/Posters";
 import { AwardsCard } from "@/ui/Charts";
@@ -84,7 +84,7 @@ function IconLabel({ icon: I, mark, children, tone = C.fg, strong }: { icon?: Lu
     <View style={tw`flex-row items-center justify-center gap-2`}>
       {mark}
       {I && <I size={18} color={tone} strokeWidth={2} />}
-      <Txt style={[tw`text-[15px] ${strong ? "font-semibold" : "font-medium"}`, { color: tone, flexShrink: 1 }]}>{children}</Txt>
+      <Txt numberOfLines={2} style={[tw`text-center ${strong ? "text-[16px] font-semibold" : "text-[14px] font-medium"}`, { color: tone, flexShrink: 1 }]}>{children}</Txt>
     </View>
   );
 }
@@ -135,8 +135,8 @@ function PosterTile({ m, kind, label }: { m: Match; kind: ImageKind; label: stri
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ width: "100%", aspectRatio: 360 / 450 }}>
         {w > 0 && (kind === "match" ? <MatchPoster m={m} width={w} /> : <WinnerPoster m={m} width={w} />)}
       </View>
-      <View style={tw`flex-row items-center justify-between px-3 py-2.5`}>
-        <Txt style={tw`text-[14px] font-medium text-fg`}>{label}</Txt>
+      <View style={tw`flex-row items-center gap-2 px-3 py-2.5`}>
+        <Txt numberOfLines={2} maxFontSizeMultiplier={1.3} style={tw`flex-1 text-[13px] font-medium leading-4 text-fg`}>{label}</Txt>
         <Share2 size={16} color={C.teal} strokeWidth={2} />
       </View>
     </Press>
@@ -150,10 +150,10 @@ function Sharing({ m, text, textLabel }: { m: Match; text: () => void; textLabel
     <>
       <Preview m={m} />
       <PrimaryButton onPress={() => shareImage(m, "full")}><IconLabel mark={<WhatsApp color={C.ink} />} tone={C.ink} strong>Send full scorecard on WhatsApp</IconLabel></PrimaryButton>
-      <View style={tw`flex-row gap-2`}>
-        <View style={tw`flex-1`}><GhostButton onPress={() => shareImage(m, "card")}><IconLabel icon={ImageIcon}>Send highlights</IconLabel></GhostButton></View>
-        <View style={tw`flex-1`}><GhostButton onPress={text}><IconLabel icon={Share2}>{textLabel}</IconLabel></GhostButton></View>
-      </View>
+      <ButtonRow labels={["Send highlights", textLabel]} icon size={14}>
+        <GhostButton onPress={() => shareImage(m, "card")}><IconLabel icon={ImageIcon}>Send highlights</IconLabel></GhostButton>
+        <GhostButton onPress={text}><IconLabel icon={Share2}>{textLabel}</IconLabel></GhostButton>
+      </ButtonRow>
       <View style={tw`mt-2 flex-row items-center justify-between`}>
         <Txt style={lbl}>Posters</Txt>
       </View>
@@ -257,12 +257,12 @@ export default function Result() {
           </View>
           <AwardsCard m={m} />
           <Sharing m={m} text={() => void shareText(m)} textLabel="Send as text" />
-          <View style={tw`flex-row gap-2`}>
-            <View style={tw`flex-1`}><GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton></View>
-            {canScore(m) ? (
-              <View style={tw`flex-1`}><GhostButton onPress={() => undo(m.id)}><IconLabel icon={Undo2} tone={C.mute}>Undo last ball</IconLabel></GhostButton></View>
-            ) : <View style={tw`flex-1`} />}
-          </View>
+          {canScore(m) ? (
+            <ButtonRow labels={["Full scorecard", "Undo last ball"]} icon size={14}>
+              <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>
+              <GhostButton onPress={() => undo(m.id)}><IconLabel icon={Undo2} tone={C.mute}>Undo last ball</IconLabel></GhostButton>
+            </ButtonRow>
+          ) : <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>}
           <Rematch m={m} />
           {m.series ? null : m.cup
             ? <PrimaryButton tone="navy" onPress={() => { useStore.setState({ cupId: m.cup!.id }); go("cup"); }}>Back to the cup</PrimaryButton>
@@ -346,12 +346,12 @@ function SoloResult({ m }: { m: Match }) {
           </Card>
           <AwardsCard m={m} />
           <Sharing m={m} text={() => { track(EV.share, { what: "text" }); void sendText(soloText(m)); }} textLabel="Send standings as text" />
-          <View style={tw`flex-row gap-2`}>
-            <View style={tw`flex-1`}><GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton></View>
-            {canScore(m) ? (
-              <View style={tw`flex-1`}><GhostButton onPress={() => undo(m.id)}><IconLabel icon={Undo2} tone={C.mute}>Undo last ball</IconLabel></GhostButton></View>
-            ) : <View style={tw`flex-1`} />}
-          </View>
+          {canScore(m) ? (
+            <ButtonRow labels={["Full scorecard", "Undo last ball"]} icon size={14}>
+              <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>
+              <GhostButton onPress={() => undo(m.id)}><IconLabel icon={Undo2} tone={C.mute}>Undo last ball</IconLabel></GhostButton>
+            </ButtonRow>
+          ) : <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>}
           <Rematch m={m} />
           {rematchShown(m) ? null : <PrimaryButton tone="navy" onPress={again}><IconLabel icon={RotateCcw}>Play again, same players</IconLabel></PrimaryButton>}
           <View style={tw`pt-3`}><AdBanner /></View>

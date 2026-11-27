@@ -287,21 +287,11 @@ export default function Live() {
               </div>
             </Card>
 
-            {oddRuns && !anyArmed && (
-              <div className="mt-3 flex min-h-12 items-center gap-2 rounded-full bg-panel pl-4 pr-1">
-                <p className="flex-1 text-[13px] font-medium leading-tight text-mute">
-                  {oddRuns.stay ? "Didn't cross: " : "Batters crossed: "}<b className="font-semibold text-fg">{name(st.striker)}</b> on strike
-                </p>
-                <button onClick={() => put(E.setCrossed(m, !!oddRuns.stay))}
-                  className="press min-h-10 shrink-0 rounded-full border-2 border-sun/80 px-3 text-sm font-semibold text-fg">
-                  {oddRuns.stay ? "They crossed" : "Didn't cross"}
-                </button>
-              </div>
-            )}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {mustTouch && <Chip on={touched} onClick={() => setTouched((v) => !v)}>Bat touched</Chip>}
               {!!m.rules.missesOut && <Chip on={missed} onClick={() => setMissed((v) => !v)}>Missed <span className="tabular-nums opacity-80">{st.misses.get(st.striker ?? "") ?? 0}/{m.rules.missesOut}</span></Chip>}
               {walls.map((s) => <Chip key={s} on={wall === s} onClick={() => setWall((w) => (w === s ? null : s))}>{K.SURFACE_NAME[s]} <span className="tabular-nums">{E.wallValue(m.rules, s)}</span></Chip>)}
+              {oddRuns && !anyArmed && <Chip on={!!oddRuns.stay} onClick={() => put(E.setCrossed(m, !!oddRuns.stay))}>Didn't cross</Chip>}
               <Chip on={ot > 0} onClick={() => setPanel("ot")}>{ot > 0 ? `Overthrow +${ot}` : "Overthrow"}</Chip>
             </div>
             {anyArmed ? (

@@ -17,7 +17,7 @@ import { track } from "@/lib/track";
 import { EV } from "@shared/events";
 import { flag, matchStartParams, presetIdOf } from "@shared/matchEvents";
 import { GlossaryLink } from "@/ui/guide";
-import { C, Badge, Card, Header, Num, Page, Press, PrimaryButton, SectionTitle, Segmented, Sheet, Txt, tw } from "@/ui/ui";
+import { C, Badge, ButtonRow, Card, Header, Num, Page, Press, PrimaryButton, SectionTitle, Segmented, Sheet, Txt, tw } from "@/ui/ui";
 import { OpenersSheet, SoloTurnSheet } from "./sheets";
 import { ChaseCard, FairStrip, Field, FrenchFirst, OversCard, PairsCard, PairsStartSheet, PresetRow, RulesCardView, RulesEditor } from "./setupParts";
 
@@ -135,10 +135,10 @@ function PickPlayers({ names, chosen, onClose, onSplit, onFair }: {
   const flip = (n: string) => { const next = new Set(on), k = n.toLowerCase(); if (!next.delete(k)) next.add(k); setOn(next); };
   return (
     <Sheet title="Who's playing today?" onClose={onClose}
-      footer={<View style={tw`flex-row gap-2`}>
-        <View style={tw`flex-1`}><PrimaryButton disabled={picked.length < 2} onPress={() => onFair(picked)}>Fair teams</PrimaryButton></View>
-        <View style={tw`flex-1`}><PrimaryButton tone="navy" disabled={picked.length < 2} onPress={() => onSplit(picked)}>Split {picked.length} at random</PrimaryButton></View>
-      </View>}>
+      footer={<ButtonRow labels={["Fair teams", `Split ${picked.length} at random`]} size={16}>
+        <PrimaryButton disabled={picked.length < 2} onPress={() => onFair(picked)}>Fair teams</PrimaryButton>
+        <PrimaryButton tone="navy" disabled={picked.length < 2} onPress={() => onSplit(picked)}>{`Split ${picked.length} at random`}</PrimaryButton>
+      </ButtonRow>}>
       <View style={tw`mb-3 flex-row items-center justify-between`}>
         <Txt style={tw`text-[13px] text-mute`}><Num style={tw`text-[13px] font-medium text-teal`}>{picked.length}</Num> picked</Txt>
         <Press onPress={() => setOn(new Set(picked.length === names.length ? [] : names.map((n) => n.toLowerCase())))} style={tw`min-h-10 justify-center`}>
@@ -546,8 +546,8 @@ export default function Setup() {
         ) : (
           <PrimaryButton disabled={!chaseReady} onPress={chasing ? beginChase : () => setTossOpen(true)}>
             <View style={tw`flex-row items-center gap-2`}>
-              <Txt style={tw`text-[16px] font-semibold text-ink`}>{!chaseReady ? "Enter the target" : chasing ? "Agree rules, start the chase" : "Agree rules, next: toss"}</Txt>
-              {chaseReady && <ArrowRight size={20} color={C.ink} strokeWidth={2.4} />}
+              <Txt numberOfLines={1} style={[tw`text-[16px] font-semibold text-ink`, { flexShrink: 1 }]}>{!chaseReady ? "Enter the target" : chasing ? "Agree rules, start the chase" : "Agree rules, next: toss"}</Txt>
+              {chaseReady && <ArrowRight size={18} color={C.ink} strokeWidth={2.4} />}
             </View>
           </PrimaryButton>
         )}
@@ -567,13 +567,13 @@ export default function Setup() {
             </View>
             {toss ? (
               <View style={tw`mt-4 w-full`}>
-                <View style={tw`flex-row gap-2`}>
-                  <View style={tw`flex-1`}><PrimaryButton onPress={() => begin({ winner: toss.winner, choice: "bat" })}>Bat first</PrimaryButton></View>
-                  <View style={tw`flex-1`}><PrimaryButton tone="navy" onPress={() => begin({ winner: toss.winner, choice: "bowl" })}>Bowl first</PrimaryButton></View>
-                </View>
+                <ButtonRow labels={["Bat first", "Bowl first"]} size={16}>
+                  <PrimaryButton onPress={() => begin({ winner: toss.winner, choice: "bat" })}>Bat first</PrimaryButton>
+                  <PrimaryButton tone="navy" onPress={() => begin({ winner: toss.winner, choice: "bowl" })}>Bowl first</PrimaryButton>
+                </ButtonRow>
               </View>
             ) : <View style={tw`mt-4 w-full`}><PrimaryButton disabled={flipping} onPress={flip}>Flip the coin</PrimaryButton></View>}
-            <Press onPress={() => begin(null)} style={tw`mt-2 min-h-12 w-full items-center justify-center rounded-2xl`}>
+            <Press onPress={() => begin(null)} style={tw`mt-1 min-h-11 w-full items-center justify-center rounded-2xl px-4`}>
               <Txt style={tw`text-[14px] font-medium text-mute`}>Skip toss, {a || "Team A"} bats first</Txt>
             </Press>
           </View>

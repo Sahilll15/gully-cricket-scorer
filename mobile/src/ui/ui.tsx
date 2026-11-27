@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import {
   AccessibilityInfo, Animated, Easing, Image, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
   type PressableProps, type ScrollViewInstance, type StyleProp, type TextProps, type TextStyle, type ViewStyle,
@@ -290,7 +290,7 @@ export function Pill({ active, children, onPress, disabled }: { active?: boolean
   return (
     <Press onPress={onPress} disabled={disabled} accessibilityState={{ selected: !!active, disabled: !!disabled }}
       style={tw`min-h-11 rounded-full border px-4 items-center justify-center ${active ? "border-sun bg-sun" : "border-line"}`}>
-      <Txt style={tw`font-medium text-[14px] ${active ? "text-ink" : "text-teal"}`}>{children}</Txt>
+      <Txt numberOfLines={1} style={tw`font-medium text-[14px] ${active ? "text-ink" : "text-teal"}`}>{children}</Txt>
     </Press>
   );
 }
@@ -305,8 +305,8 @@ const isText = (c: ReactNode) => !isValidElement(c) && (typeof c === "string" ||
 export function PrimaryButton({ children, onPress, disabled, tone = "sun" }: { children: ReactNode; onPress?: () => void; disabled?: boolean; tone?: "sun" | "navy" }) {
   return (
     <Press onPress={onPress} disabled={disabled}
-      style={[tw`w-full min-h-14 rounded-2xl items-center justify-center px-4 ${tone === "sun" ? "bg-sun" : "bg-raised"}`, tone === "sun" ? { elevation: 8, shadowColor: C.sun, shadowOpacity: 0.6, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } } : null]}>
-      {isText(children) ? <Txt style={tw`text-[17px] font-bold ${tone === "sun" ? "text-ink" : "text-fg"}`}>{children}</Txt> : children}
+      style={[tw`w-full min-h-12 rounded-2xl items-center justify-center px-5 py-2 ${tone === "sun" ? "bg-sun" : "bg-raised"}`, tone === "sun" && !disabled ? { elevation: 4, shadowColor: C.sun, shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } } : null]}>
+      {isText(children) ? <Txt numberOfLines={2} style={tw`text-center text-[16px] font-semibold ${tone === "sun" ? "text-ink" : "text-fg"}`}>{children}</Txt> : children}
     </Press>
   );
 }
@@ -314,9 +314,27 @@ export function PrimaryButton({ children, onPress, disabled, tone = "sun" }: { c
 /** Outline button used for second choices next to a PrimaryButton. */
 export function GhostButton({ children, onPress, disabled, danger }: { children: ReactNode; onPress?: () => void; disabled?: boolean; danger?: boolean }) {
   return (
-    <Press onPress={onPress} disabled={disabled} style={tw`min-h-14 rounded-[18px] border ${danger ? "border-out" : "border-line"} bg-panel items-center justify-center px-4`}>
-      {isText(children) ? <Txt style={tw`font-medium ${danger ? "text-out" : "text-fg"}`}>{children}</Txt> : children}
+    <Press onPress={onPress} disabled={disabled} style={tw`min-h-11 rounded-2xl border ${danger ? "border-out" : "border-line"} bg-panel items-center justify-center px-4 py-1.5`}>
+      {isText(children) ? <Txt numberOfLines={2} style={tw`text-center text-[14px] font-medium ${danger ? "text-out" : "text-fg"}`}>{children}</Txt> : children}
     </Press>
+  );
+}
+
+/**
+ * Buttons side by side when the longest label fits on one line at the current font scale, else stacked full width.
+ * `labels` are the button texts; `icon` reserves room for a leading icon.
+ */
+export function ButtonRow({ children, labels, icon, size = 15 }: { children: ReactNode; labels: string[]; icon?: boolean; size?: number }) {
+  const { width: win, fontScale } = useWindowDimensions();
+  const [w, setW] = useState(win - 40);
+  const items = Children.toArray(children);
+  const longest = Math.max(...labels.map((l) => l.length));
+  const need = longest * size * 0.55 * Math.min(fontScale, 1.6) + (icon ? 26 : 0) + 36;
+  const side = (w - 8 * (items.length - 1)) / items.length >= need;
+  return (
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: side ? "row" : "column", gap: 8 }}>
+      {items.map((c, i) => <View key={i} style={side ? { flex: 1 } : null}>{c}</View>)}
+    </View>
   );
 }
 
@@ -382,9 +400,9 @@ export function Segmented<T extends string | number>({ items, value, set }: { it
   return (
     <View style={tw`flex-row gap-1 rounded-full border border-line bg-panel p-1`}>
       {items.map((it) => (
-        <Press key={String(it.v)} onPress={() => set(it.v)} accessibilityRole="radio" accessibilityState={{ selected: value === it.v }} style={tw`min-h-11 flex-1 rounded-full px-3 items-center justify-center ${value === it.v ? "bg-sun" : ""}`}>
+        <Press key={String(it.v)} onPress={() => set(it.v)} accessibilityRole="radio" accessibilityState={{ selected: value === it.v }} style={tw`min-h-11 flex-1 rounded-full ${items.length > 3 ? "px-1" : "px-3"} items-center justify-center ${value === it.v ? "bg-sun" : ""}`}>
           {isText(it.label)
-            ? <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={tw`text-sm font-semibold ${value === it.v ? "text-ink" : "text-mute"}`}>{it.label}</Txt> : it.label}
+            ? <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={tw`text-sm font-semibold ${value === it.v ? "text-ink" : "text-mute"}`}>{it.label}</Txt> : it.label}
         </Press>
       ))}
     </View>
@@ -397,13 +415,15 @@ export function ConfirmSheet({ title, body, yes, danger, onYes, onClose }: {
   return (
     <Sheet title={title} onClose={onClose}>
       {body != null && (isText(body) ? <Txt style={tw`text-[15px] leading-6 text-teal`}>{body}</Txt> : body)}
-      <View style={tw`mt-5 flex-row gap-2`}>
-        <View style={tw`flex-1`}><GhostButton onPress={onClose}>Cancel</GhostButton></View>
-        <View style={tw`flex-1`}>
-          <Press onPress={() => { onYes(); onClose(); }} style={tw`min-h-14 rounded-2xl items-center justify-center ${danger ? "bg-out" : "bg-sun"}`}>
-            <Txt style={tw`font-semibold ${danger ? "text-ink" : "text-ink"}`}>{yes}</Txt>
+      <View style={tw`mt-5`}>
+        <ButtonRow labels={["Cancel", yes]}>
+          <Press onPress={onClose} style={tw`min-h-12 rounded-2xl border border-line bg-panel items-center justify-center px-4`}>
+            <Txt numberOfLines={1} style={tw`text-[15px] font-medium text-fg`}>Cancel</Txt>
           </Press>
-        </View>
+          <Press onPress={() => { onYes(); onClose(); }} style={tw`min-h-12 rounded-2xl items-center justify-center px-4 ${danger ? "bg-out" : "bg-sun"}`}>
+            <Txt numberOfLines={1} style={tw`text-[15px] font-semibold text-ink`}>{yes}</Txt>
+          </Press>
+        </ButtonRow>
       </View>
     </Sheet>
   );

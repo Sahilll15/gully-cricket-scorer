@@ -11,7 +11,7 @@ import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
 import { flag } from "@shared/matchEvents";
-import { C, GhostButton, Num, Press, PrimaryButton, SectionTitle, Segmented, Sheet, Txt, tw } from "@/ui/ui";
+import { ButtonRow, C, GhostButton, Num, Press, PrimaryButton, SectionTitle, Segmented, Sheet, Txt, tw } from "@/ui/ui";
 import { GoogleButton, OrDivider } from "@/ui/GoogleButton";
 
 const pretty = (p: string) => (p.startsWith("+") ? p : `+91 ${p.slice(0, 5)} ${p.slice(5)}`);
@@ -73,9 +73,11 @@ export function FileBackup() {
     <View>
       <SectionTitle>Backup file</SectionTitle>
       <Txt style={tw`text-xs text-mute`}>Everything in one file. Restoring never deletes.</Txt>
-      <View style={tw`mt-3 flex-row gap-2`}>
-        <View style={tw`flex-1`}><GhostButton disabled={busy} onPress={() => void save()}>Save a backup file</GhostButton></View>
-        <View style={tw`flex-1`}><GhostButton disabled={busy} onPress={() => void restore()}>Restore from a file</GhostButton></View>
+      <View style={tw`mt-3`}>
+        <ButtonRow labels={["Save a backup file", "Restore from a file"]} size={14}>
+          <GhostButton disabled={busy} onPress={() => void save()}>Save a backup file</GhostButton>
+          <GhostButton disabled={busy} onPress={() => void restore()}>Restore from a file</GhostButton>
+        </ButtonRow>
       </View>
       {msg && <Txt style={tw`mt-3 text-[13px] font-medium ${msg.ok ? "text-fg" : "text-out"}`}>{msg.text}</Txt>}
     </View>
@@ -118,14 +120,14 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
             <Txt style={tw`text-[15px] font-semibold text-fg`}>Delete your account?</Txt>
             <Txt style={tw`mt-1.5 text-[13px] leading-5 text-teal`}>Your login and the cloud copy of your matches are removed for good. Matches on this phone stay.</Txt>
             {!!delErr && <Txt style={tw`mt-2 text-[13px] text-out`}>{delErr}</Txt>}
-            <View style={tw`mt-3 flex-row gap-2`}>
-              <View style={tw`flex-1`}><GhostButton onPress={() => { setDel(false); setDelErr(""); }}>Cancel</GhostButton></View>
-              <View style={tw`flex-1`}>
+            <View style={tw`mt-3`}>
+              <ButtonRow labels={["Cancel", "Delete for good"]} size={14}>
+                <GhostButton onPress={() => { setDel(false); setDelErr(""); }}>Cancel</GhostButton>
                 <Press disabled={busy} onPress={async () => { setBusy(true); const e = await deleteAccount(); setBusy(false); if (e) setDelErr(e); else { track(EV.account_delete); onClose(); } }}
-                  style={tw`min-h-14 rounded-2xl items-center justify-center bg-out`}>
-                  <Txt style={tw`font-semibold text-ink`}>{busy ? "Deleting…" : "Delete for good"}</Txt>
+                  style={tw`min-h-11 rounded-2xl items-center justify-center bg-out px-4`}>
+                  <Txt numberOfLines={1} style={tw`text-[14px] font-semibold text-ink`}>{busy ? "Deleting…" : "Delete for good"}</Txt>
                 </Press>
-              </View>
+              </ButtonRow>
             </View>
           </View>
         ) : (

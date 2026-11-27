@@ -14,7 +14,7 @@ import {
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
-import { Board, C, ConfirmSheet, GhostButton, Header, Num, Page, Press, PrimaryButton, ScoreHero, SectionTitle, Sheet, tw, Txt } from "@/ui/ui";
+import { Board, ButtonRow, C, ConfirmSheet, GhostButton, Header, Num, Page, Press, PrimaryButton, ScoreHero, SectionTitle, Sheet, tw, Txt } from "@/ui/ui";
 import { TextField } from "./Teams";
 
 const rs = (n: number) => `₹${inr(n)}`;
@@ -257,10 +257,10 @@ export default function Kitty() {
   const actions = (
     <View style={tw`gap-2`}>
       <PrimaryButton onPress={() => setSheet("expense")}>Add expense</PrimaryButton>
-      <View style={tw`flex-row gap-2`}>
-        <View style={tw`flex-1`}><GhostButton onPress={() => setSheet("turf")}>Split turf fee</GhostButton></View>
-        <View style={tw`flex-1`}><GhostButton onPress={() => setSheet("stake")}>Losers pay</GhostButton></View>
-      </View>
+      <ButtonRow labels={["Split turf fee", "Losers pay"]} size={14}>
+        <GhostButton onPress={() => setSheet("turf")}>Split turf fee</GhostButton>
+        <GhostButton onPress={() => setSheet("stake")}>Losers pay</GhostButton>
+      </ButtonRow>
     </View>
   );
 

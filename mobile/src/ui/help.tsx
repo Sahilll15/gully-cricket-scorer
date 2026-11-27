@@ -5,7 +5,7 @@ import * as Clipboard from "expo-clipboard";
 import { ChevronDown, ChevronUp, Mail, PlayCircle } from "lucide-react-native";
 import { FEEDBACK_EMAIL, feedbackMailto, HELP_FAQ } from "@shared/nudges";
 import { showIntro } from "./Onboarding";
-import { C, Press, Sheet, Txt, tw } from "./ui";
+import { ButtonRow, C, Press, Sheet, Txt, tw } from "./ui";
 
 const version = Constants.expoConfig?.version ?? "unknown";
 
@@ -26,9 +26,9 @@ function Faq({ q, a }: { q: string; a: string }) {
 
 function Action({ icon: I, label, onPress }: { icon: typeof Mail; label: string; onPress: () => void }) {
   return (
-    <Press onPress={onPress} accessibilityLabel={label} style={tw`min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-line bg-panel px-3`}>
+    <Press onPress={onPress} accessibilityLabel={label} style={tw`min-h-12 flex-row items-center justify-center gap-2.5 rounded-2xl border border-line bg-panel px-4`}>
       <I size={18} color={C.sun} strokeWidth={2} />
-      <Txt style={tw`text-[14px] font-semibold text-fg`}>{label}</Txt>
+      <Txt numberOfLines={1} style={tw`text-[14px] font-semibold text-fg`}>{label}</Txt>
     </Press>
   );
 }
@@ -42,10 +42,10 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
   };
   return (
     <Sheet title="Help" onClose={onClose}>
-      <View style={tw`flex-row gap-2`}>
+      <ButtonRow labels={["Replay the intro", "Send feedback"]} icon size={14}>
         <Action icon={PlayCircle} label="Replay the intro" onPress={() => { onClose(); showIntro(); }} />
         <Action icon={Mail} label="Send feedback" onPress={mail} />
-      </View>
+      </ButtonRow>
       {noMail && (
         <View style={tw`mt-3 rounded-2xl border border-line bg-key p-3`}>
           <Txt style={tw`text-[13px] leading-5 text-teal`}>No mail app found. Write to <Txt selectable style={tw`font-semibold text-fg`}>{FEEDBACK_EMAIL}</Txt> from any app.</Txt>

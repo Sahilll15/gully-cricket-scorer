@@ -33,7 +33,7 @@ export function EndSeries({ s, matches }: { s: Series; matches: Match[] }) {
   const [ask, setAsk] = useState(false);
   if (seriesScore(s, matches).done) return null;
   return (<>
-    <Press onPress={() => setAsk(true)} style={tw`min-h-12 rounded-[16px] border border-line items-center justify-center`}>
+    <Press onPress={() => setAsk(true)} style={tw`min-h-11 rounded-2xl border border-line items-center justify-center px-4`}>
       <Txt style={tw`font-medium text-fg`}>End series</Txt>
     </Press>
     {ask && <ConfirmSheet title="End the series?" body={endBody(s, matches, seriesNames(s))} yes="End series"
@@ -192,7 +192,7 @@ export function SeriesAfterMatch({ m }: { m: Match }) {
       <View style={tw`mt-3 gap-2`}>
         <SeriesNext s={s} matches={matches} label="Play the next match" />
         <EndSeries s={s} matches={matches} />
-        <Press onPress={() => { useStore.setState({ seriesId: s.id }); go("series"); }} style={tw`min-h-12 rounded-[16px] border border-line items-center justify-center`}>
+        <Press onPress={() => { useStore.setState({ seriesId: s.id }); go("series"); }} style={tw`min-h-11 rounded-2xl border border-line items-center justify-center px-4`}>
           <Txt style={tw`font-medium text-fg`}>See the series</Txt>
         </Press>
       </View>

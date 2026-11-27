@@ -145,13 +145,9 @@ export default function Home() {
   return (
     <Page tabs>
       <View style={[tw`px-5`, { paddingTop: Math.max(22, top + 10) }]}>
-        <View style={tw`flex-row items-start justify-between gap-3`}>
-          <View style={tw`flex-1`}>
-            <Txt style={lbl}>Gully scorer · {weekday} <Num style={[lbl, tw`font-medium`]}>{day}</Num></Txt>
-            <Txt accessibilityRole="header" style={[tw`mt-1 text-[24px] font-semibold text-fg`, { lineHeight: 30, letterSpacing: -0.3 }]}>
-              Score every ball.{"\n"}<Txt style={tw`text-teal`}>No login needed.</Txt>
-            </Txt>
-          </View>
+        {/* Buttons get their own row so the headline keeps the full width and never wraps word by word. */}
+        <View style={tw`flex-row items-center justify-between gap-3`}>
+          <Txt style={[lbl, tw`flex-1`]} numberOfLines={2}>Gully scorer · {weekday} <Num style={[lbl, tw`font-medium`]}>{day}</Num></Txt>
           <View style={tw`flex-row items-center gap-2`}>
             <Press onPress={() => setHelp(true)} accessibilityLabel="Help" style={tw`h-11 w-11 items-center justify-center rounded-full border border-line bg-panel`}>
               <CircleHelp size={19} color={C.fg} strokeWidth={2} />
@@ -159,6 +155,9 @@ export default function Home() {
             <AccountButton />
           </View>
         </View>
+        <Txt accessibilityRole="header" style={[tw`mt-2 text-[24px] font-semibold text-fg`, { lineHeight: 30, letterSpacing: -0.3 }]}>
+          Score every ball.{"\n"}<Txt style={tw`text-teal`}>No login needed.</Txt>
+        </Txt>
         {matches.length > 0 && (
           <View style={tw`mt-4 flex-row gap-2`}>
             {stats.map(([k, v]) => (
@@ -216,11 +215,11 @@ export default function Home() {
         )}
         <View style={tw`flex-row gap-2.5`}>
           {([["book", BookOpen, "Gully Book", "Records and bragging rights"], ["kitty", Wallet, "Kitty", "Who paid for the ball"]] as const).map(([s, I, title, sub]) => (
-            <Press key={s} onPress={() => go(s)} style={tw`flex-1 gap-2 rounded-[20px] border border-line bg-panel p-4`}>
+            <Press key={s} onPress={() => go(s)} style={tw`flex-1 gap-2 rounded-[20px] border border-line bg-panel px-4 py-3.5`}>
               <I size={20} color={C.teal} strokeWidth={2} />
               <View>
                 <Txt style={tw`text-[14px] font-semibold text-fg`}>{title}</Txt>
-                <Txt style={tw`text-[12px] text-mute`} numberOfLines={1}>{sub}</Txt>
+                <Txt style={tw`mt-0.5 text-[12px] leading-4 text-mute`} numberOfLines={2}>{sub}</Txt>
               </View>
             </Press>
           ))}
@@ -239,9 +238,11 @@ export default function Home() {
         <NextGameCard />
         {going.map((s) => (
           <Card key={s.id} style={tw`p-3`}>
-            <Press onPress={() => { useStore.setState({ seriesId: s.id }); go("series"); }} style={tw`mb-2 min-h-10 flex-row w-full items-center justify-between px-1`}>
-              <Txt style={tw`flex-1 text-[14px] font-semibold text-fg`} numberOfLines={1}>{s.name}</Txt>
-              <Txt style={tw`pl-2 text-[13px] text-mute`}>{seriesScore(s, matches).text(seriesNames(s))}</Txt>
+            <Press onPress={() => { useStore.setState({ seriesId: s.id }); go("series"); }} style={tw`mb-2.5 min-h-11 flex-row w-full items-center gap-2 px-1`}>
+              <View style={tw`flex-1`}>
+                <Txt style={tw`text-[14px] font-semibold text-fg`} numberOfLines={1}>{s.name}</Txt>
+                <Txt style={tw`text-[12px] text-mute`} numberOfLines={1}>{seriesScore(s, matches).text(seriesNames(s))}</Txt>
+              </View>
               <ChevronRight size={18} color={C.mute} strokeWidth={2} />
             </Press>
             <SeriesNext s={s} matches={matches} />

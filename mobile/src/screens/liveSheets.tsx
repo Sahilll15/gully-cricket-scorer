@@ -16,9 +16,9 @@ const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric"
 export function Chip({ on, onPress, children, a11y }: { on?: boolean; onPress: () => void; children: ReactNode; a11y?: string }) {
   return (
     <Press onPress={onPress} accessibilityLabel={a11y} accessibilityState={{ selected: !!on }}
-      style={{ minHeight: 32, borderRadius: 99, borderWidth: 1, borderColor: on ? C.sun : "#24242d", backgroundColor: on ? C.sun : "transparent",
-        paddingHorizontal: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 }}>
-      {typeof children === "string" ? <Txt style={{ fontSize: 12, fontWeight: on ? "600" : "500", color: on ? C.ink : C.teal }} numberOfLines={1}>{children}</Txt> : children}
+      style={{ minHeight: 36, borderRadius: 99, borderWidth: 1, borderColor: on ? C.sun : "#24242d", backgroundColor: on ? C.sun : "transparent",
+        paddingHorizontal: 14, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 }}>
+      {typeof children === "string" ? <Txt style={{ fontSize: 12, fontWeight: on ? "600" : "500", color: on ? C.ink : C.teal }} numberOfLines={1} maxFontSizeMultiplier={1.3}>{children}</Txt> : children}
     </Press>
   );
 }
@@ -133,7 +133,7 @@ export function RulesSheet({ match: m, onSave, onClose }: { match: Match; onSave
       <View style={{ borderTopWidth: 1, borderTopColor: HAIR }}>
         {E.rulesCard(m).map((l) => <Txt key={l} style={[tw`py-2.5 text-[15px] text-fg`, { borderBottomWidth: 1, borderBottomColor: HAIR }]}>{l}</Txt>)}
       </View>
-      {m.status === "live" && <View style={tw`mt-5`}><PrimaryButton tone="navy" onPress={() => setChanging(true)}>Change a rule</PrimaryButton></View>}
+      {m.status === "live" && <View style={tw`mt-5`}><GhostButton onPress={() => setChanging(true)}>Change a rule</GhostButton></View>}
     </Sheet>
   );
 }

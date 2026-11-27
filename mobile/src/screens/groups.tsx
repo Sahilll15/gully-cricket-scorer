@@ -14,7 +14,7 @@ import { ChevronRight, Copy, Send, X } from "lucide-react-native";
 import { C, Card, ConfirmSheet, Press, PrimaryButton, SectionTitle, Sheet, Toggle, tw, Txt } from "@/ui/ui";
 import { TextField } from "./Teams";
 
-const ghost = (off: boolean) => tw`flex-1 min-h-12 rounded-[16px] border border-line items-center justify-center ${off ? "opacity-40" : ""}`;
+const ghost = (off: boolean) => tw`flex-1 min-h-11 rounded-2xl px-3 border border-line items-center justify-center ${off ? "opacity-40" : ""}`;
 
 /** Leaderboard, weekly nudge, who-is-in message and a fair split, all for one group. */
 function GroupPlay({ group }: { group: PlayerGroup }) {
