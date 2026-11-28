@@ -3,6 +3,7 @@ import * as E from "../engine/engine";
 import type { Match, Player, Rules, Side, Team } from "../engine/types";
 import { useStore } from "../store";
 import { playerPool } from "../stats";
+import { suggestNames, typedName, withoutTypedName } from "../nameSuggest";
 import { nextRules, planned, seriesScore } from "../engine/series";
 import { track } from "../track";
 import { EV } from "../events";
@@ -68,11 +69,16 @@ function TeamCard({ label, name, setName, names, setNames, size, setSize, locked
             className="min-h-12 flex-1 rounded-2xl border-2 border-line bg-panel px-4 text-base outline-none focus:border-sun" />
           <button className="press min-h-12 rounded-2xl bg-raised px-4 font-semibold text-white disabled:opacity-40" disabled={!v.trim()}>Add</button>
         </form>
+        {suggestNames(known, typedName(v)).length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-2" role="listbox" aria-label="Saved players that match">
+            {suggestNames(known, typedName(v)).map((n) => <button key={n} role="option" aria-selected={false} onClick={() => { add([n]); setV(withoutTypedName(v)); }} className="press rounded-full border border-sun bg-sun-soft px-3 py-2 text-sm font-semibold text-fg">{n}</button>)}
+          </div>
+        )}
         {known.length > 0 && (
           <div className="mt-3">
             <p className="mb-1.5 text-xs font-semibold text-mute">Played before, tap to add</p>
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {known.map((n) => <button key={n} onClick={() => add([n])} className="press shrink-0 rounded-full border border-line bg-key px-3 py-2 text-sm font-semibold text-fg">+ {n}</button>)}
+              {known.slice(0, 30).map((n) => <button key={n} onClick={() => add([n])} className="press shrink-0 rounded-full border border-line bg-key px-3 py-2 text-sm font-semibold text-fg">+ {n}</button>)}
             </div>
           </div>
         )}
@@ -157,11 +163,16 @@ function SoloPlayers({ names, setNames, known }: { names: string[]; setNames: (n
           className="min-h-12 flex-1 rounded-2xl border-2 border-line bg-panel px-4 text-base outline-none focus:border-sun" />
         <button className="press min-h-12 rounded-2xl bg-raised px-4 font-semibold text-white disabled:opacity-40" disabled={!v.trim()}>Add</button>
       </form>
+      {suggestNames(known, typedName(v)).length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2" role="listbox" aria-label="Saved players that match">
+          {suggestNames(known, typedName(v)).map((n) => <button key={n} role="option" aria-selected={false} onClick={() => { add([n]); setV(withoutTypedName(v)); }} className="press rounded-full border border-sun bg-sun-soft px-3 py-2 text-sm font-semibold text-fg">{n}</button>)}
+        </div>
+      )}
       {known.length > 0 && (
         <div className="mt-3">
           <p className="mb-1.5 text-xs font-semibold text-mute">Played before, tap to add</p>
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {known.map((n) => <button key={n} onClick={() => add([n])} className="press shrink-0 rounded-full border border-line bg-key px-3 py-2 text-sm font-semibold text-fg">+ {n}</button>)}
+            {known.slice(0, 30).map((n) => <button key={n} onClick={() => add([n])} className="press shrink-0 rounded-full border border-line bg-key px-3 py-2 text-sm font-semibold text-fg">+ {n}</button>)}
           </div>
         </div>
       )}
@@ -259,7 +270,7 @@ export default function Setup() {
   useEffect(() => { if (nb.length) setSb(nb.length); }, [nb.length]);
   const taken = new Set((solo ? soloNames : [...na, ...nb, common.trim()]).map((n) => n.toLowerCase()));
   const pool = playerPool(matches, teams).filter((n) => n.toLowerCase() !== common.trim().toLowerCase());
-  const known = pool.filter((n) => !taken.has(n.toLowerCase())).slice(0, 30);
+  const known = pool.filter((n) => !taken.has(n.toLowerCase()));
   const [picking, setPicking] = useState(false);
   const first = soloNames.find((n) => n === frenchFirst) ?? soloNames[0] ?? null;
   function shuffle(names = [...na, ...nb]) {

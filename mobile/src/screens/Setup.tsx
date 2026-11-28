@@ -6,6 +6,7 @@ import { ArrowRight, ArrowUp, Check, ChevronDown, Minus, Pencil, Plus, Scale, Sh
 import * as E from "@shared/engine/engine";
 import type { Match, Player, Rules, Side, Team } from "@shared/engine/types";
 import { playerPool } from "@shared/stats";
+import { suggestNames, typedName, withoutTypedName } from "@shared/nameSuggest";
 import { nextRules, planned, seriesScore } from "@shared/engine/series";
 import { fairTeams, ratingsFor, type FairSplit } from "@shared/records";
 import { applyPreset, type PresetId } from "@shared/presets";
@@ -100,11 +101,16 @@ function TeamCard({ label, name, setName, names, setNames, size, setSize, locked
             <Txt style={tw`text-[14px] font-semibold text-fg`}>Add</Txt>
           </Press>
         </View>
+        {suggestNames(known, typedName(v)).length > 0 && (
+          <View style={tw`mt-2 flex-row flex-wrap gap-2`}>
+            {suggestNames(known, typedName(v)).map((n) => <Chip key={n} icon={Plus} onPress={() => { add([n]); setV(withoutTypedName(v)); }}>{n}</Chip>)}
+          </View>
+        )}
         {known.length > 0 && (
           <View style={tw`mt-3`}>
             <Txt style={tw`mb-2 text-[12px] font-medium text-mute`}>Played before, tap to add</Txt>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={tw`gap-2 pb-1`}>
-              {known.map((n) => <Chip key={n} icon={Plus} onPress={() => add([n])}>{n}</Chip>)}
+              {known.slice(0, 30).map((n) => <Chip key={n} icon={Plus} onPress={() => add([n])}>{n}</Chip>)}
             </ScrollView>
           </View>
         )}
@@ -210,11 +216,16 @@ function SoloPlayers({ names, setNames, known }: { names: string[]; setNames: (n
           <Txt style={tw`text-[14px] font-semibold text-fg`}>Add</Txt>
         </Press>
       </View>
+      {suggestNames(known, typedName(v)).length > 0 && (
+        <View style={tw`mt-2 flex-row flex-wrap gap-2`}>
+          {suggestNames(known, typedName(v)).map((n) => <Chip key={n} icon={Plus} onPress={() => { add([n]); setV(withoutTypedName(v)); }}>{n}</Chip>)}
+        </View>
+      )}
       {known.length > 0 && (
         <View style={tw`mt-3`}>
           <Txt style={tw`mb-2 text-[12px] font-medium text-mute`}>Played before, tap to add</Txt>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={tw`gap-2 pb-1`}>
-            {known.map((n) => <Chip key={n} icon={Plus} onPress={() => add([n])}>{n}</Chip>)}
+            {known.slice(0, 30).map((n) => <Chip key={n} icon={Plus} onPress={() => add([n])}>{n}</Chip>)}
           </ScrollView>
         </View>
       )}
@@ -354,7 +365,7 @@ export default function Setup() {
   useEffect(() => { if (nb.length) setSb(nb.length); }, [nb.length]);
   const taken = new Set((solo ? soloNames : [...na, ...nb, common.trim()]).map((n) => n.toLowerCase()));
   const pool = playerPool(matches, teams).filter((n) => n.toLowerCase() !== common.trim().toLowerCase());
-  const known = pool.filter((n) => !taken.has(n.toLowerCase())).slice(0, 30);
+  const known = pool.filter((n) => !taken.has(n.toLowerCase()));
   const [picking, setPicking] = useState(false);
   const first = soloNames.find((n) => n === frenchFirst) ?? soloNames[0] ?? null;
   function shuffle(names = [...na, ...nb]) {
