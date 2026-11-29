@@ -33,7 +33,7 @@ export const matchTitle = (m: Match) => `${m.teams[0].name} v ${m.teams[1].name}
 
 /** Matches worth picking from, newest first. Set-up-only matches have no players worth splitting with yet. */
 export const pickableMatches = (matches: Match[], n = 6) =>
-  [...matches].filter((m) => m.status !== "setup").sort((a, b) => b.createdAt - a.createdAt).slice(0, n);
+  matches.filter((m) => m.status !== "setup" && !m.demo).sort((a, b) => b.createdAt - a.createdAt).slice(0, n);
 
 const placeholder = (n: string) => /^player \d+$/i.test(n.trim());
 

@@ -1,5 +1,6 @@
 import * as E from "./engine/engine";
 import type { Match } from "./engine/types";
+import { noToss } from "./toss";
 
 /** "Rockets 2, Strikers 1 tonight": the evening's rematch chain. Null until at least two of them are done. */
 export function tallyText(matches: Match[], m: Match): string | null {
@@ -16,6 +17,6 @@ export const canRematch = (m: Match) => m.status === "done" && !m.cup && !m.seri
 /** Same teams and rules. The side that bowled first bats first this time, so nobody needs a coin. */
 export function rematchMatch(m: Match, now = Date.now()): Match {
   const n = E.rematch(m, now);
-  if (!E.isSolo(m)) n.toss = { winner: E.otherSide(E.firstBatting(m)), choice: "bat" };
+  if (!E.isSolo(m)) n.toss = noToss(E.otherSide(E.firstBatting(m)));
   return n;
 }

@@ -164,7 +164,7 @@ export default function Scorecard() {
           <Txt style={tw`mt-4 text-[13px] font-medium text-mute`}>vs</Txt>
           {side(1)}
         </View>
-        {m.toss && <Txt style={tw`mt-3 text-center text-[13px] text-teal`}>Toss won by: {m.teams[m.toss.winner].name}, elected to {m.toss.choice}</Txt>}
+        {m.toss && !m.toss.skipped && <Txt style={tw`mt-3 text-center text-[13px] text-teal`}>Toss won by: {m.teams[m.toss.winner].name}, elected to {m.toss.choice}</Txt>}
         {test && <Txt style={tw`mt-2 text-center font-semibold text-sun`}>{E.result(m)?.text ?? E.testStatus(m) ?? "Test match"}</Txt>}
       </Header>
 

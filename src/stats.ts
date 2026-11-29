@@ -6,6 +6,9 @@ export interface Leader extends Fielding { name: string; matches: number; runs: 
 
 const AUTO = /^player \d+$/i;
 
+/** The demo match from Home is practice: it never counts towards stats, records or name suggestions. */
+export const realMatches = (ms: Match[]) => ms.filter((m) => !m.demo);
+
 /** Test and limited overs are never added together. Matches saved before Test mode count as limited overs, and so do pairs.
  *  Solo and French matches count as limited overs: each turn is a batting innings. They never win or lose for a team. */
 export type Fmt = "limited" | "test";
@@ -29,7 +32,7 @@ function fielding(st: E.State): Map<string, Fielding> {
 /** Career numbers in one format across every saved match, keyed by player name. */
 export function leaders(matches: Match[], fmt: Fmt): Leader[] {
   const rows = new Map<string, Leader & { seen: Set<string> }>();
-  for (const m of matches.filter((x) => fmtOf(x) === fmt)) {
+  for (const m of realMatches(matches).filter((x) => fmtOf(x) === fmt)) {
     m.innings.forEach((_, i) => {
       const st = E.replay(m, i);
       const get = (id: string) => {
@@ -50,7 +53,7 @@ export function leaders(matches: Match[], fmt: Fmt): Leader[] {
 /** Totals across every innings, including players nobody named, for the Home counters. */
 export function matchTotals(matches: Match[]) {
   const t = { runs: 0, sixes: 0, wickets: 0 };
-  for (const m of matches) m.innings.forEach((_, i) => {
+  for (const m of realMatches(matches)) m.innings.forEach((_, i) => {
     const st = E.replay(m, i);
     t.runs += st.runs; t.wickets += st.wickets;
     for (const b of st.bat.values()) t.sixes += b.sixes;
@@ -74,7 +77,7 @@ export function profile(matches: Match[], name: string, fmt: Fmt): Profile {
   const key = name.toLowerCase();
   const p: Profile = { name, matches: 0, innings: 0, notOuts: 0, runs: 0, balls: 0, best: 0, bestNotOut: false, fours: 0, sixes: 0, thirties: 0, fifties: 0,
     bowlInnings: 0, legal: 0, conceded: 0, wickets: 0, bestW: 0, bestR: Infinity, recent: [], maidens: 0, wides: 0, noBalls: 0, catches: 0, runOuts: 0, stumpings: 0 };
-  for (const m of matches.filter((x) => fmtOf(x) === fmt).sort((a, b) => b.createdAt - a.createdAt)) {
+  for (const m of realMatches(matches).filter((x) => fmtOf(x) === fmt).sort((a, b) => b.createdAt - a.createdAt)) {
     const side = m.teams.findIndex((t) => t.players.some((x) => x.name.toLowerCase() === key));
     if (side < 0) continue;
     const id = m.teams[side].players.find((x) => x.name.toLowerCase() === key)!.id;
@@ -113,7 +116,7 @@ export const average = (p: Profile) => (p.innings - p.notOuts ? p.runs / (p.inni
 /** Every named player from saved teams and past matches, most recent match first. */
 export function playerPool(matches: Match[], teams: { players: { name: string }[] }[]): string[] {
   const seen = new Set<string>(), out: string[] = [];
-  const names = [...matches.flatMap((m) => m.teams.flatMap((t) => t.players)), ...teams.flatMap((t) => t.players)].map((p) => p.name.trim());
+  const names = [...realMatches(matches).flatMap((m) => m.teams.flatMap((t) => t.players)), ...teams.flatMap((t) => t.players)].map((p) => p.name.trim());
   for (const n of names) if (n && !AUTO.test(n) && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); out.push(n); }
   return out;
 }

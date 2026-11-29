@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { AccessibilityInfo, Animated, Easing, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Path } from "react-native-svg";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, ClipboardList, Heart, Mic, MicOff, MoreHorizontal, Radio, Redo2, Timer, Undo2, type LucideIcon } from "lucide-react-native";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, ClipboardList, Heart, Mic, MicOff, MoreHorizontal, Radio, Redo2, Star, Timer, Undo2, type LucideIcon } from "@/ui/icons";
 import * as E from "@shared/engine/engine";
 import type { Ball, BallInput, Extra, Match, Surface, WicketKind } from "@shared/engine/types";
 import * as K from "@shared/liveKit";
+import { useShallow } from "zustand/react/shallow";
 import { useMatch, useStore } from "@/lib/store";
 import { useLivePrefs, type LivePrefs } from "@/lib/livePrefs";
 import { say } from "@/lib/speak";
 import { BowlerSheet, EditBallSheet, FrenchNextSheet, Note, OpenersSheet, OversSheet, RainSheet, RetireSheet, SoloTable, SoloTurnSheet, WicketSheet } from "./sheets";
-import { AddPlayerSheet, BallLostSheet, ChangeLogSheet, Chip, DidRunSheet, OverthrowSheet, PairsStrip, PenaltySheet, PlayerLeftSheet, RulesSheet, TurfChip, TurfSheet, WagonSheet } from "./liveSheets";
+import { AddPlayerSheet, BallLostSheet, ChangeLogSheet, Chip, DidRunSheet, KEY_LINE, OverthrowSheet, PairsStrip, PenaltySheet, PlayerLeftSheet, RenameSheet, RulesSheet, TurfChip, TurfSheet, WagonSheet } from "./liveSheets";
 import { FirstBallCoach, LiveTips } from "@/ui/guide";
 import { BallChip, Beams, Board, buzz, C, Card, ChaseRing, ConfirmSheet, IconButton, LiveDot, LivePill, Num, Press, PrimaryButton, Sheet, Toggle, Txt, tw, NotFound } from "@/ui/ui";
 import { Crease } from "@/ui/gully";
@@ -21,16 +21,21 @@ import { canScore, deviceId, movedAway } from "@/lib/device";
 import { copyText, sendText } from "@/lib/share";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
+import { ballChipLabel, ballMilestones, scoreSpeech } from "@shared/liveMoments";
+import { tossLine } from "@shared/toss";
 
 const HAIR = "#24242d";
 const OUT_BG = "#2b1311", OUT_LINE = "#4a1f1a";
-const LBL = { fontSize: 11, letterSpacing: 0.6, color: C.mute };
-type SixMoment = { name: string; runs: number; balls: number; key: number };
+const LBL = { fontSize: 12, letterSpacing: 0.6, color: C.mute };
+/** Keypad faces sit a step above the panel; KEY_LINE gives each key a 3:1 edge so it reads in sunlight. */
+const KEY_FILL = C.raised;
+const OUT_KEY_LINE = "#a4463c";
+type Toast = { text: string; key: number; redo?: boolean };
 
 export default function Live() {
   useKeepAwake();
   const m = useMatch();
-  const { go, put, redo, ball, undo, redoBall } = useStore();
+  const { go, put, redo, ball, undo, redoBall, undoNote } = useStore(useShallow((s) => ({ go: s.go, put: s.put, redo: s.redo, ball: s.ball, undo: s.undo, redoBall: s.redoBall, undoNote: s.undoNote })));
   const [armed, setArmed] = useState<Extra | null>(null);
   const [wicket, setWicket] = useState<Extra | null | false>(false);
   const [wicketKind, setWicketKind] = useState<WicketKind | null>(null);
@@ -54,7 +59,10 @@ export default function Live() {
   const [notice, setNotice] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const [six, setSix] = useState<SixMoment | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [milestone, setMilestone] = useState<{ text: string; key: number } | null>(null);
+  const [rename, setRename] = useState<string | null | false>(false);
+  const [panelH, setPanelH] = useState(0);
   const [outFlash, setOutFlash] = useState(0);
   const [fourPop, setFourPop] = useState(0);
   const [mic, setMic] = useState(false);
@@ -71,7 +79,27 @@ export default function Live() {
   const wide = width >= 360, keyH = height >= 780 ? 66 : 62;
   const insets = useSafeAreaInsets();
 
-  useEffect(() => { if (m?.status === "done") go("result"); }, [m?.status, go]);
+  // The ball that ends the match holds on a "Match over" card with Undo, so a wrong last tap is easy to take back.
+  const doneNow = m?.status === "done";
+  const sawLive = useRef(!doneNow);
+  const [overCard, setOverCard] = useState(false);
+  useEffect(() => {
+    if (!doneNow) { sawLive.current = true; setOverCard(false); return; }
+    if (!sawLive.current) { go("result"); return; }
+    setOverCard(true);
+    const t = setTimeout(() => go("result"), 2200);
+    return () => clearTimeout(t);
+  }, [doneNow, go]);
+  useEffect(() => {
+    if (!undoNote || Date.now() - undoNote.key > 2000) return;
+    setToast({ text: undoNote.text, key: undoNote.key, redo: true });
+    AccessibilityInfo.announceForAccessibility(undoNote.text);
+  }, [undoNote]);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
   const overDone = !!m && m.status === "live" && m.innings.length > 0 && E.needsBowler(m, m.innings.length - 1);
   const [bowlerDue, setBowlerDue] = useState(overDone);
   // Let the last ball's FOUR or SIX land before the bowler sheet slides over it.
@@ -99,14 +127,7 @@ export default function Live() {
 
   function show(input: BallInput, before?: Match, after?: Match) {
     if (input.wicket || (before && after && K.ballWasOut(before, after))) { setOutFlash(Date.now()); buzz("warn"); }
-    else if (!input.extra && !input.wall && input.runs === 6) {
-      if (before && after) {
-        const i = before.innings.length - 1, sid = E.replay(before, i).striker, s = sid ? E.replay(after, i).bat.get(sid) : undefined;
-        setSix({ name: E.playerName(after, sid), runs: s?.runs ?? 0, balls: s?.balls ?? 0, key: Date.now() });
-      }
-      buzz("heavy");
-    }
-    else if (!input.extra && !input.wall && input.runs === 4) { setFourPop(Date.now()); buzz("heavy"); }
+    else if (!input.extra && !input.wall && (input.runs === 4 || input.runs === 6)) { setFourPop(Date.now()); buzz("heavy"); }
     else buzz("tap");
   }
   const clearMods = () => { setArmed(null); setTouched(false); setMissed(false); setWall(null); setOt(0); };
@@ -115,7 +136,11 @@ export default function Live() {
     // Voice scoring holds an old closure, so read the live values; speech would also be heard as a score.
     const now = useLivePrefs.getState().prefs[before.id] ?? NO_PREFS, i = before.innings.length - 1;
     setNotice(K.ballNotice(before, after, input));
-    if (now.speak && !micOn.current) say(K.commentary(before, after, input));
+    const ms = ballMilestones(before, after).map((x) => x.text);
+    if (ms.length) { setMilestone({ text: ms.join(". "), key: Date.now() }); buzz("light"); }
+    const line = K.commentary(before, after, input);
+    if (now.speak && !micOn.current) say([line, ...ms].filter(Boolean).join(". "));
+    AccessibilityInfo.announceForAccessibility([line, ...ms, after.status === "done" ? "" : scoreSpeech(after)].filter(Boolean).join(". "));
     if (now.wagon && K.wantsZone(input) && after.status !== "done" && after.innings[i]) setWagon({ idx: i, evIdx: after.innings[i].events.length - 1 });
   }
   function commit(input: BallInput) {
@@ -194,6 +219,14 @@ export default function Live() {
   const notBatted = !solo && m.status === "break" ? E.notBattedYet(m, inn.bat) : [];
   const turf = prefs.turfEnd ?? null;
   const onTurfAlert = (text: string) => { buzz("warn"); setNotice(text); };
+  // A swap is one of the things Undo takes back, so say it happened: an unseen swap would make the next Undo look like it did nothing.
+  const swap = () => {
+    const n = E.swapStrike(m);
+    put(n);
+    const text = `Strike swapped. ${name(E.replay(n, idx).striker)} on strike`;
+    setToast({ text, key: Date.now() });
+    AccessibilityInfo.announceForAccessibility(text);
+  };
   const closeMore = (then: () => void) => () => { setMore(false); then(); };
 
   const strip = anyArmed ? (
@@ -264,7 +297,7 @@ export default function Live() {
               <Press disabled={inn.superOver || test || solo || m.status !== "live"} onPress={() => setOversOpen(true)} accessibilityLabel="Change the overs for this innings" haptic={false}>
                 <Num style={[tw`mt-1 text-[13px] text-teal`, { fontWeight: "500" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   {K.oversLine(m, idx, st)}{inn.balls ? "" : " ov"}
-                  {chasing ? ` · RRR ${left ? ((need * bpo) / left).toFixed(2) : "-"}` : !test ? ` · CRR ${crr.toFixed(2)}` : ""}
+                  {chasing ? ` · RRR ${left && need > 0 ? ((need * bpo) / left).toFixed(2) : "-"}` : !test ? ` · CRR ${crr.toFixed(2)}` : ""}
                 </Num>
               </Press>
               {chasing ? (
@@ -277,8 +310,8 @@ export default function Live() {
               )}
             </View>
           </View>
-          {!test && tgt === null && m.toss && idx === 0 && st.legal === 0 && (
-            <Txt style={tw`mt-2 text-[12px] text-mute`}>{m.teams[m.toss.winner].name} won the toss, chose to {m.toss.choice}</Txt>
+          {!test && tgt === null && !!tossLine(m) && idx === 0 && st.legal === 0 && (
+            <Txt style={tw`mt-2 text-[12px] text-mute`}>{tossLine(m)}</Txt>
           )}
           </>}
           {/* The sharing pill rides on the crease line so it costs no row above the keypad. */}
@@ -312,7 +345,7 @@ export default function Live() {
             <Card style={tw`mt-4`}>
               <Txt style={tw`text-[13px] text-mute`}>On strike: <Txt style={tw`font-semibold text-fg`}>{name(st.striker)}</Txt> <Num style={tw`text-[13px] text-fg`}>{bat(st.striker)?.runs ?? 0} ({bat(st.striker)?.balls ?? 0})</Num> · Bowler: <Txt style={tw`font-semibold text-fg`}>{name(inn.bowler)}</Txt></Txt>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={tw`mt-3`} contentContainerStyle={tw`flex-row items-center gap-2`}>
-                {shownOver.map((b, i) => <BallChip key={i} b={b} size={30} />)}
+                {shownOver.map((b, i) => <BallChip key={i} b={b} size={30} label={ballChipLabel(b, i + 1, false)} />)}
               </ScrollView>
             </Card>
             <Locked match={m} />
@@ -356,8 +389,10 @@ export default function Live() {
             <>
               {solo ? <SoloStrip match={m} batting={inn.striker} next={upNext} /> : <Card style={[tw`mt-3`, { paddingVertical: 2, paddingHorizontal: 14 }]}>
                 {[st.striker, st.nonStriker].map((id, i) => id ? (
-                  <Press key={id} onPress={() => { if (i === 1) put(E.swapStrike(m)); }} haptic={i === 1}
-                    accessibilityLabel={i === 0 ? `${name(id)}, on strike` : `${name(id)}, tap to swap strike`}
+                  <Press key={id} onPress={() => { if (i === 1) swap(); }} haptic={i === 1}
+                    onLongPress={() => { buzz("tap"); setRename(id); }} delayLongPress={450}
+                    accessibilityLabel={i === 0 ? `${name(id)}, on strike` : `${name(id)}, tap to swap strike`} accessibilityHint="Hold to rename"
+                    accessibilityActions={[{ name: "longpress", label: "Rename" }]} onAccessibilityAction={() => setRename(id)}
                     style={[tw`flex-row items-center py-2`, i === 0 && { borderBottomWidth: 1, borderBottomColor: HAIR }]}>
                     <View style={tw`w-3.5 items-start`}>
                       {i === 0
@@ -396,12 +431,12 @@ export default function Live() {
       </ScrollView>
 
       {scoring && (
-        <View style={[tw`rounded-t-[28px] border-t px-3.5 pt-3`, { backgroundColor: "#0d0d12", borderColor: "#24242d", paddingBottom: Math.max(18, insets.bottom + 10) }]}>
+        <View onLayout={(e) => setPanelH(e.nativeEvent.layout.height)} style={[tw`rounded-t-[28px] border-t px-3.5 pt-3`, { backgroundColor: "#0d0d12", borderColor: "#24242d", paddingBottom: Math.max(18, insets.bottom + 10) }]}>
           <View style={[tw`w-full self-center`, { maxWidth: 480 }]}>
             {/* Tools sit in the fixed panel so a tall top area can never push them out of view. */}
             <View style={tw`-mt-1 mb-2 flex-row items-center justify-between border-b border-line pb-1.5`}>
               <Tool onPress={() => redoBall(m.id)} icon={Redo2} label="Redo" disabled={!redo.length} />
-              {!solo && <Tool onPress={() => put(E.swapStrike(m))} icon={ArrowLeftRight} label="Swap" disabled={!st.nonStriker} />}
+              {!solo && <Tool onPress={swap} icon={ArrowLeftRight} label="Swap" disabled={!st.nonStriker} />}
               <Tool onPress={() => go("scorecard")} icon={ClipboardList} label="Scorecard" />
               {liveSupported && <Tool onPress={() => setShare(true)} icon={Radio} label={m.live ? "Live on" : "Go live"} on={!!m.live} />}
               <Tool onPress={() => setMore(true)} icon={MoreHorizontal} label="More" />
@@ -455,9 +490,42 @@ export default function Live() {
       )}
 
       {!!outFlash && <OutFlash key={outFlash} />}
-      {six && <SixOverlay key={six.key} six={six} onDone={() => setSix(null)} onUndo={() => { setSix(null); undo(m.id); }} />}
+      {!!toast && (
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: (scoring ? panelH : insets.bottom) + 8, alignItems: "center", paddingHorizontal: 16, zIndex: 40, elevation: 40 }}>
+          <View accessibilityLiveRegion="polite" style={[tw`w-full flex-row items-center gap-2 rounded-[18px] border border-line py-1.5 pl-3.5 pr-1.5`, { maxWidth: 480, minHeight: 48, backgroundColor: C.raised }]}>
+            {toast.redo ? <Undo2 size={16} color={C.sun} strokeWidth={2.2} /> : <ArrowLeftRight size={16} color={C.sun} strokeWidth={2.2} />}
+            <Txt style={tw`flex-1 text-[14px] font-medium text-fg`} numberOfLines={2} maxFontSizeMultiplier={1.3}>{toast.text}</Txt>
+            {toast.redo && redo.length > 0 && (
+              <Press onPress={() => { setToast(null); redoBall(m.id); }} accessibilityLabel="Redo, put it back" style={tw`min-h-10 flex-row items-center gap-1 rounded-full bg-panel px-3.5`}>
+                <Redo2 size={15} color={C.sun} strokeWidth={2.2} />
+                <Txt maxFontSizeMultiplier={1.3} style={tw`text-[13px] font-semibold text-sun`}>Redo</Txt>
+              </Press>
+            )}
+          </View>
+        </View>
+      )}
+      {!!milestone && <MilestoneBanner key={milestone.key} text={milestone.text} top={insets.top + 8} onDone={() => setMilestone(null)} />}
+      {overCard && m.status === "done" && (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(5,5,7,0.82)", zIndex: 70, elevation: 70, justifyContent: "center", padding: 20 }]}>
+          <Card style={[tw`w-full items-center self-center p-5`, { maxWidth: 420 }]}>
+            <Txt accessibilityRole="header" style={LBL}>Match over</Txt>
+            <Txt accessibilityLiveRegion="assertive" style={tw`mt-2 text-center text-[20px] font-semibold text-fg`}>{E.result(m)?.text ?? "Match over"}</Txt>
+            {!locked && (
+              <View style={tw`mt-5 w-full`}>
+                <Press onPress={() => undo(m.id)} accessibilityLabel="Undo last ball"
+                  style={[tw`w-full flex-row items-center justify-center gap-2 rounded-2xl border px-5`, { minHeight: 60, borderColor: KEY_LINE, backgroundColor: KEY_FILL }]}>
+                  <Undo2 size={22} color={C.fg} strokeWidth={2.2} />
+                  <Txt style={tw`text-[17px] font-semibold text-fg`}>Undo last ball</Txt>
+                </Press>
+              </View>
+            )}
+            <Wide onPress={() => go("result")} color="text-teal" mt>See the result</Wide>
+          </Card>
+        </View>
+      )}
 
-      {!locked && m.status === "live" && (pickBowler || bowlerDue) && !retireOpen && !six && !wagon && !didRun && <BowlerSheet match={m} onPick={(n) => { put(n); setPickBowler(false); }}
+      {!locked && m.status === "live" && (pickBowler || bowlerDue) && !retireOpen && !wagon && !didRun && rename === false && <BowlerSheet match={m} onPick={(n) => { put(n); setPickBowler(false); }}
+        onUndo={E.needsBowler(m, idx) ? () => undo(m.id) : undefined}
         onClose={E.needsBowler(m, idx) ? undefined : () => setPickBowler(false)}
         onEnd={!test ? () => setEnding(true) : canDeclare ? () => setEnding(true) : undefined} endLabel={test ? "Declare instead" : solo ? "End turn instead" : undefined} />}
       {ending && <ConfirmSheet title={test ? "Declare?" : solo ? "End this turn?" : "End this innings?"} yes={test ? "Declare" : solo ? "End turn" : "End innings"} danger onClose={() => setEnding(false)}
@@ -483,7 +551,7 @@ export default function Live() {
       {didRun && <DidRunSheet match={m} input={didRun} onClose={() => setDidRun(null)}
         onRan={(r) => { const input = { ...didRun, runs: r }; setDidRun(null); commit(input); }}
         onOut={() => { setWicketKind("didn't run"); setWicket(didRun.extra ?? null); setDidRun(null); }} />}
-      {wagon && !locked && !six && <WagonSheet box={K.boxMode(m.rules)} onSkip={() => setWagon(null)}
+      {wagon && !locked && <WagonSheet box={K.boxMode(m.rules)} onSkip={() => setWagon(null)}
         onPick={(z) => { const cur = latest.current; if (cur) { track(EV.wagon_zone_set); put(K.setZone(cur, wagon.idx, wagon.evIdx, z)); } setWagon(null); }} />}
       {edit !== null && editing?.t === "ball" && (
         <EditBallSheet ball={editing} onClose={() => setEdit(null)}
@@ -494,6 +562,7 @@ export default function Live() {
         : <SoloTurnSheet match={m} onClose={() => setTurnOpen(false)} onStart={(n) => { put(n); setTurnOpen(false); useStore.setState({ redo: [] }); }} />)}
       {openers && <OpenersSheet match={m} onClose={() => setOpeners(false)} onStart={(n) => { put(n); setOpeners(false); useStore.setState({ redo: [] }); }} />}
       {share && <ShareSheet match={m} onClose={() => setShare(false)} />}
+      {rename !== false && <RenameSheet match={m} id={rename} onClose={() => setRename(false)} onSave={(n) => put(n)} />}
       {panel === "ot" && <OverthrowSheet value={ot} onClose={() => setPanel(null)} onPick={(n) => { setOt(n); setPanel(null); }} />}
       {panel === "rules" && <RulesSheet match={m} onClose={() => setPanel(null)} onSave={(n) => { put(n); useStore.setState({ redo: [] }); setPanel(null); }} />}
       {panel === "log" && <ChangeLogSheet match={m} onClose={() => setPanel(null)} />}
@@ -520,6 +589,7 @@ export default function Live() {
             <Row onPress={closeMore(() => setPanel("lost"))}>Ball lost</Row>
             {!solo && <Row onPress={closeMore(() => setPanel("penalty"))}>Penalty runs</Row>}
             <Row onPress={closeMore(() => setPanel("add"))}>Add a player</Row>
+            <Row onPress={closeMore(() => setRename(null))}>Rename a player</Row>
             <Row onPress={closeMore(() => setPanel("left"))}>Player left</Row>
             {leader && <Row onPress={closeMore(() => setPanel("leader"))}>Stop now, leader wins</Row>}
             <Row onPress={closeMore(() => setPanel("rules"))}>Rules</Row>
@@ -536,7 +606,7 @@ export default function Live() {
 }
 
 function ShareSheet({ match: m, onClose }: { match: Match; onClose: () => void }) {
-  const { put } = useStore();
+  const put = useStore((s) => s.put);
   const [copied, setCopied] = useState(false);
   const move = (extra: Partial<Match> = {}) => { track(EV.handover_start); put({ ...m, ...extra, scorer: deviceId(), handover: newMoveToken() }); onClose(); };
   const moveButton = (onPress: () => void) => <Wide onPress={onPress} border>Move scoring to another phone</Wide>;
@@ -570,7 +640,7 @@ function ShareSheet({ match: m, onClose }: { match: Match; onClose: () => void }
 
 /** Shown instead of the keypad on a phone that doesn't hold the pen right now. */
 function Locked({ match: m }: { match: Match }) {
-  const { put, go } = useStore();
+  const { put, go } = useStore(useShallow((s) => ({ put: s.put, go: s.go })));
   const [copied, setCopied] = useState(false);
   const [takeBack, setTakeBack] = useState(false);
   const waiting = !!m.handover && !movedAway(m);
@@ -664,6 +734,9 @@ function extraLabel(x: Extra, r: number) {
   return `${r}${x === "b" ? "B" : "LB"}`;
 }
 
+/** 34dp chips plus 7dp slop make a 48dp target for fixing a ball. */
+const CHIP = 34;
+
 /** Six slots: balls bowled as chips (extras inline), the next ball outlined in lime, the rest empty. */
 function OverTrack({ over, current, bpo, title, figures, umpire, rules, onEdit }: {
   over: Ball[]; current: boolean; bpo: number; title: string; figures: string; umpire: string | null; rules: Match["rules"]; onEdit?: (i: number) => void;
@@ -679,9 +752,9 @@ function OverTrack({ over, current, bpo, title, figures, umpire, rules, onEdit }
       </View>
       {!!umpire && <Txt style={tw`mt-1 text-[12px] text-mute`}>Umpire this over: <Txt style={tw`font-medium text-fg`}>{umpire}</Txt></Txt>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={tw`mt-2`} contentContainerStyle={[tw`flex-row items-center py-1`, { gap: 7 }]}>
-        {over.map((b, i) => <BallChip key={i} b={b} size={30} onPress={onEdit ? () => onEdit(i) : undefined} />)}
+        {over.map((b, i) => <BallChip key={i} b={b} size={CHIP} hitSlop={7} onPress={onEdit ? () => onEdit(i) : undefined} label={ballChipLabel(b, i + 1, !!onEdit)} />)}
         {Array.from({ length: open }, (_, i) => (
-          <View key={`s${i}`} style={[{ width: 30, height: 30, borderRadius: 30, borderWidth: 1.5 },
+          <View key={`s${i}`} style={[{ width: CHIP, height: CHIP, borderRadius: CHIP, borderWidth: 1.5 },
             i === 0 ? { borderColor: C.sun, backgroundColor: "rgba(255,138,61,0.08)", shadowColor: C.sun, shadowOpacity: 0.5, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } }
               : { borderColor: C.line }]} />
         ))}
@@ -707,22 +780,22 @@ function ExtraPill({ label, onPress, active, disabled, num, flex = 1, a11y }: {
   const color = active ? C.ink : C.teal;
   return (
     <Press onPress={onPress} disabled={disabled} accessibilityLabel={a11y ?? label} accessibilityState={{ selected: !!active, disabled: !!disabled }}
-      style={[{ flexGrow: flex, flexShrink: 1, flexBasis: "auto", minWidth: num ? 46 : 44, minHeight: 40, borderRadius: 99, borderWidth: 1, borderColor: active ? C.sun : "#24242d", backgroundColor: active ? C.sun : "transparent",
+      style={[{ flexGrow: flex, flexShrink: 1, flexBasis: "auto", minWidth: num ? 46 : 44, minHeight: 40, borderRadius: 99, borderWidth: 1, borderColor: active ? C.sun : KEY_LINE, backgroundColor: active ? C.sun : C.key,
         alignItems: "center", justifyContent: "center", paddingHorizontal: 10 }, active && { opacity: 1 }]}>
       {num
-        ? <Num style={{ fontSize: 13, color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.2}>{label}</Num>
-        : <Txt style={{ fontSize: 12, fontWeight: active ? "600" : "500", color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2}>{label}</Txt>}
+        ? <Num style={{ fontSize: 14, color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3}>{label}</Num>
+        : <Txt style={{ fontSize: 13, fontWeight: active ? "600" : "500", color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>{label}</Txt>}
     </Press>
   );
 }
 
 type KeyKind = "plain" | "four" | "six" | "out" | "icon";
 const KEY_LOOK: Record<KeyKind, { bg: string; line: string; fg: string }> = {
-  plain: { bg: C.key, line: "#24242d", fg: C.fg },
-  four: { bg: C.key, line: "#24242d", fg: C.sun },
+  plain: { bg: KEY_FILL, line: KEY_LINE, fg: C.fg },
+  four: { bg: KEY_FILL, line: KEY_LINE, fg: C.sun },
   six: { bg: C.sun, line: C.sun, fg: C.ink },
-  out: { bg: OUT_BG, line: OUT_LINE, fg: C.out },
-  icon: { bg: C.key, line: "#24242d", fg: C.fg },
+  out: { bg: OUT_BG, line: OUT_KEY_LINE, fg: C.out },
+  icon: { bg: KEY_FILL, line: KEY_LINE, fg: C.fg },
 };
 
 /** Score keys buzz from show() once the ball is in, so the press itself stays silent. */
@@ -745,7 +818,7 @@ function Tool({ icon: I, label, onPress, disabled, on }: { icon: LucideIcon; lab
   return (
     <Press onPress={onPress} disabled={disabled} accessibilityLabel={label} style={tw`min-h-11 flex-1 items-center justify-center gap-0.5`}>
       <I size={18} color={on ? C.sun : C.teal} strokeWidth={2} />
-      <Txt style={tw`text-[10.5px] font-medium ${on ? "text-sun" : "text-mute"}`} numberOfLines={1} maxFontSizeMultiplier={1.1}>{label}</Txt>
+      <Txt style={tw`text-[12px] font-medium ${on ? "text-sun" : "text-teal"}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>{label}</Txt>
     </Press>
   );
 }
@@ -812,44 +885,27 @@ function OutFlash() {
   return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: C.out, opacity: o.interpolate({ inputRange: [0, 1], outputRange: [0, 0.28] }), zIndex: 50, elevation: 50 }]} />;
 }
 
-/** The six moment: full-screen lime for about 1.4s. A tap anywhere dismisses it early. */
-function SixOverlay({ six, onDone, onUndo }: { six: SixMoment; onDone: () => void; onUndo: () => void }) {
+/** A milestone, like a fifty or a hat-trick: a small banner up top for about 2s. It never takes taps, so scoring carries on. */
+function MilestoneBanner({ text, top, onDone }: { text: string; top: number; onDone: () => void }) {
   const o = useRef(new Animated.Value(0)).current;
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
     const a = Animated.sequence([
-      Animated.timing(o, { toValue: 1, duration: 120, useNativeDriver: true }),
-      Animated.delay(900),
-      Animated.timing(o, { toValue: 0, duration: 380, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      Animated.timing(o, { toValue: 1, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.delay(1700),
+      Animated.timing(o, { toValue: 0, duration: 260, easing: Easing.in(Easing.quad), useNativeDriver: true }),
     ]);
     a.start(({ finished }) => { if (finished) done.current(); });
     return () => a.stop();
   }, [o]);
-  const scale = o.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] });
+  const shift = o.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] });
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity: o, zIndex: 60, elevation: 60 }]}>
-      <Pressable onPress={() => done.current()} accessibilityRole="button" accessibilityLabel="Six. Tap to close" style={[StyleSheet.absoluteFill, { backgroundColor: C.sun }]}>
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Svg width="100%" height="100%">
-            {Array.from({ length: 22 }, (_, i) => <Circle key={i} cx="50%" cy="42%" r={22 * (i + 1)} stroke={C.ink} strokeOpacity={0.06} strokeWidth={2} fill="none" />)}
-          </Svg>
-        </View>
-        <Animated.View style={[tw`flex-1 items-center justify-center px-6`, { transform: [{ scale }] }]}>
-          <Svg width={210} height={90} viewBox="0 0 210 90">
-            <Path d="M10 80 Q105 -20 200 30" fill="none" stroke={C.ink} strokeWidth={2.5} strokeDasharray="3 7" strokeLinecap="round" />
-            <Circle cx={200} cy={30} r={9} fill={C.ink} />
-          </Svg>
-          <Board style={{ color: C.ink, fontSize: 120, lineHeight: 112, letterSpacing: -2, textShadowRadius: 0, textShadowColor: "transparent" }}>SIX</Board>
-          <Txt style={[tw`mt-3.5 text-center text-[16px] font-semibold`, { color: C.ink }]} numberOfLines={1}>
-            {six.name}, <Num style={{ color: C.ink, fontSize: 16 }}>{six.runs}</Num> off <Num style={{ color: C.ink, fontSize: 16 }}>{six.balls}</Num>
-          </Txt>
-          <Press onPress={onUndo} style={tw`mt-6 flex-row items-center gap-1.5 rounded-full bg-ink px-4 py-2.5`}>
-            <Undo2 size={16} color={C.sun} strokeWidth={2.2} />
-            <Txt style={tw`text-[13px] font-semibold text-sun`}>Undo if it was caught</Txt>
-          </Press>
-        </Animated.View>
-      </Pressable>
+    <Animated.View pointerEvents="none" style={{ position: "absolute", top, left: 16, right: 16, alignItems: "center", zIndex: 45, elevation: 45, opacity: o, transform: [{ translateY: shift }] }}>
+      <View accessibilityLiveRegion="polite" style={[tw`flex-row items-center gap-2 rounded-full border border-sun px-4 py-2`, { backgroundColor: C.sunSoft, maxWidth: 440 }]}>
+        <Star size={16} color={C.sun} strokeWidth={2.2} />
+        <Txt style={tw`text-[14px] font-semibold text-fg`} numberOfLines={2} maxFontSizeMultiplier={1.3}>{text}</Txt>
+      </View>
     </Animated.View>
   );
 }

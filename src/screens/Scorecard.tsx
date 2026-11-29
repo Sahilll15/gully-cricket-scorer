@@ -133,7 +133,7 @@ export default function Scorecard() {
             );
           }).flatMap((el, i) => i === 0 ? [el, <span key="vs" className="col-start-2 row-start-1 mt-3 text-3xl font-extrabold italic text-teal">VS</span>] : [el])}
         </div>
-        {m.toss && <p className="mt-3 text-center text-sm text-fg/70">Toss won by: {m.teams[m.toss.winner].name}, elected to {m.toss.choice}</p>}
+        {m.toss && !m.toss.skipped && <p className="mt-3 text-center text-sm text-fg/70">Toss won by: {m.teams[m.toss.winner].name}, elected to {m.toss.choice}</p>}
         {test && <p className="mt-2 text-center font-bold text-sun">{E.result(m)?.text ?? E.testStatus(m) ?? "Test match"}</p>}
       </Header>
 

@@ -7,7 +7,7 @@ import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
 import { leaders, strikeRate } from "@shared/stats";
-import { Trophy } from "lucide-react-native";
+import { Trophy } from "@/ui/icons";
 import { Badge, C, Card, ConfirmSheet, Header, LivePill, Num, Page, Press, PrimaryButton, ScoreHero, SectionTitle, Segmented, Stepper, tw, Txt, NotFound } from "@/ui/ui";
 import { RankRow } from "./Lists";
 import { SeriesList } from "./Series";

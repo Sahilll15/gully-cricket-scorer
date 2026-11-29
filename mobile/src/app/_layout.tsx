@@ -6,7 +6,13 @@ import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { useFonts, Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold, Poppins_800ExtraBold } from "@expo-google-fonts/poppins";
+import { useFonts } from "expo-font";
+// Per-weight imports: the package index requires all 18 weights, which all ship in the APK.
+import { Poppins_400Regular } from "@expo-google-fonts/poppins/400Regular";
+import { Poppins_500Medium } from "@expo-google-fonts/poppins/500Medium";
+import { Poppins_600SemiBold } from "@expo-google-fonts/poppins/600SemiBold";
+import { Poppins_700Bold } from "@expo-google-fonts/poppins/700Bold";
+import { Poppins_800ExtraBold } from "@expo-google-fonts/poppins/800ExtraBold";
 import { useStore } from "@/lib/store";
 import { navigate, screenOf, setNavRef, stackNames } from "@/lib/nav";
 import { initDevice } from "@/lib/device";
@@ -85,7 +91,8 @@ export default function Root() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: C.cream }}>
       <SafeAreaProvider>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, animation: "slide_from_right", animationDuration: 320, contentStyle: { backgroundColor: C.cream } }}>
+        {/* Covered screens (Home under Live) would otherwise re-run their stats on every ball. */}
+        <Stack screenOptions={{ headerShown: false, freezeOnBlur: true, animation: "slide_from_right", animationDuration: 320, contentStyle: { backgroundColor: C.cream } }}>
           {["cups", "teams", "stats"].map((n) => <Stack.Screen key={n} name={n} options={{ animation: "fade", animationDuration: 220 }} />)}
           {["setup", "newcup", "newseries", "join"].map((n) => <Stack.Screen key={n} name={n} options={{ animation: "fade_from_bottom", animationDuration: 320 }} />)}
         </Stack>

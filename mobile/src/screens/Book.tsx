@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ScrollView, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
-import { ArrowLeftRight, ChevronLeft, Share2 } from "lucide-react-native";
+import { ArrowLeftRight, ChevronLeft, Share2 } from "@/ui/icons";
 import { headToHead, rivalry, type Duel, type Rec } from "@shared/records";
 import { playerPool, type Fmt } from "@shared/stats";
 import {
@@ -124,7 +124,7 @@ function WorldBoard() {
           <Txt style={tw`text-[13px] leading-5 text-mute`}>Others see this name with your matches, runs, sixes and wickets. Never your number or player names.</Txt>
           <TextInput value={nick} onChangeText={setNick} maxLength={20} accessibilityLabel="Leaderboard name" placeholderTextColor={C.mute} selectionColor={C.sun} autoCorrect={false}
             style={[tw`mt-3 min-h-12 rounded-2xl border border-line bg-panel px-4 text-[16px] text-fg`, { fontFamily: "Poppins_500Medium" }]} />
-          {err && <Txt style={tw`mt-2 text-[13px] text-out`}>{err}</Txt>}
+          {err ? <Txt style={tw`mt-2 text-[13px] text-out`}>{err}</Txt> : null}
           <View style={tw`mt-4`}><GhostButton onPress={() => void rename()}><Txt style={tw`font-semibold text-sun`}>Save</Txt></GhostButton></View>
         </Sheet>
       )}
@@ -161,8 +161,8 @@ function Tile({ title, big, detail, who, matchId, player }: { title: string; big
     <View style={[tw`rounded-2xl border border-line bg-panel`, { flexBasis: "48%", flexGrow: 1, maxWidth: "50%" }]}>
       <Press onPress={() => go("scorecard", matchId)} accessibilityLabel={`${title}, open scorecard`} style={tw`px-3 pt-3`}>
         <Txt style={lbl}>{title}</Txt>
-        {big && <Num style={tw`text-[24px]`} numberOfLines={1} adjustsFontSizeToFit>{big}</Num>}
-        {detail && <Txt style={tw`text-[12px] text-mute`} numberOfLines={2}>{detail}</Txt>}
+        {big ? <Num style={tw`text-[24px]`} numberOfLines={1} adjustsFontSizeToFit>{big}</Num> : null}
+        {detail ? <Txt style={tw`text-[12px] text-mute`} numberOfLines={2}>{detail}</Txt> : null}
       </Press>
       {player ? (
         <Press onPress={() => openPlayer(player)} style={tw`min-h-11 flex-row items-center gap-2 px-3 pb-2`}>

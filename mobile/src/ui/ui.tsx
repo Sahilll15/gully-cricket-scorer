@@ -9,7 +9,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Ball } from "@shared/engine/types";
 import { ballLabel } from "@shared/engine/engine";
-import { BarChart3, ChevronLeft, House, Trophy, Users, X, type LucideIcon } from "lucide-react-native";
+import { BarChart3, ChevronLeft, House, Trophy, Users, X, type LucideIcon } from "@/ui/icons";
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useStore, type Screen } from "@/lib/store";
 import { photoOf } from "@shared/photo";
@@ -99,8 +99,9 @@ export function RunWorm({ overs, current, height = 34 }: { overs: number[]; curr
   );
 }
 
-export const buzz = (kind: "tap" | "heavy" | "warn" = "tap") => {
+export const buzz = (kind: "tap" | "light" | "heavy" | "warn" = "tap") => {
   if (kind === "heavy") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+  else if (kind === "light") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   else if (kind === "warn") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
   else void Haptics.selectionAsync();
 };
@@ -230,11 +231,11 @@ export function Badge({ name, size = 44, kind = "player" }: { name: string; size
 const OUT_TINT = "#2b1311";
 
 /** Wickets are ringed in red chalk on a dark red tint instead of a flat pill. */
-export function BallChip({ b, onPress, size = 36 }: { b: Ball; onPress?: () => void; size?: number }) {
+export function BallChip({ b, onPress, size = 36, label, hitSlop }: { b: Ball; onPress?: () => void; size?: number; label?: string; hitSlop?: number }) {
   const tone = b.wicket ? ["", "text-out"] : b.extra === "wd" || b.extra === "nb" ? ["border border-dashed border-mute", "text-teal"]
     : b.extra ? ["bg-key", "text-teal"] : b.runs === 6 ? ["bg-sun", "text-ink"] : b.runs === 4 ? ["border border-sun", "text-sun"] : ["bg-key", "text-fg"];
   return (
-    <Press onPress={onPress} disabled={!onPress} haptic={!!onPress}
+    <Press onPress={onPress} disabled={!onPress} haptic={!!onPress} hitSlop={hitSlop} accessibilityLabel={label}
       style={[tw`rounded-full px-2 items-center justify-center ${tone[0]}`, { minWidth: size, height: size }, b.wicket ? { backgroundColor: OUT_TINT } : null, !onPress && { opacity: 1 }]}>
       {b.wicket ? <ChalkRing color={C.out} /> : null}
       <Num style={[tw`${tone[1]}`, { fontSize: size * 0.36 }]}>{ballLabel(b)}</Num>
@@ -375,8 +376,8 @@ const NAV: { s: Screen; label: string; icon: LucideIcon }[] = [
   { s: "stats", label: "Stats", icon: BarChart3 },
 ];
 function NavTab({ s, label, icon: I }: (typeof NAV)[number]) {
-  const { screen, go } = useStore();
-  const on = screen === s;
+  const go = useStore((st) => st.go);
+  const on = useStore((st) => st.screen === s);
   return (
     <Press onPress={() => go(s)} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }}
       style={{ flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 4 }}>
@@ -461,7 +462,7 @@ export function NotFound({ what }: { what: string }) {
 }
 
 /** Full-height screen body on the brand background with safe-area bottom padding. */
-export function Page({ children, scroll = true, tabs = false }: { children: ReactNode; scroll?: boolean; tabs?: boolean }) {
+export function Page({ children, scroll = true, tabs = false, fade = scroll }: { children: ReactNode; scroll?: boolean; tabs?: boolean; fade?: boolean }) {
   const { bottom, top } = useSafeAreaInsets();
   const enter = useRef(new Animated.Value(0)).current;
   const still = useReduceMotion();
@@ -473,7 +474,7 @@ export function Page({ children, scroll = true, tabs = false }: { children: Reac
       {scroll
         ? <Animated.View style={[{ flex: 1 }, rise]}><ScrollView contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">{children}</ScrollView></Animated.View>
         : <Animated.View style={[{ flex: 1, paddingBottom: tabs ? 0 : bottom }, rise]}>{children}</Animated.View>}
-      {scroll && <LinearGradient pointerEvents="none" colors={["rgba(5,5,7,0.97)", "rgba(5,5,7,0.85)", "rgba(5,5,7,0)"]} locations={[0, 0.6, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: top + 14 }} />}
+      {fade && <LinearGradient pointerEvents="none" colors={["rgba(5,5,7,0.97)", "rgba(5,5,7,0.85)", "rgba(5,5,7,0)"]} locations={[0, 0.6, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: top + 14 }} />}
       {tabs && <BottomNav />}
     </View>
   );

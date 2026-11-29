@@ -1214,6 +1214,24 @@ export function addPlayer(m: Match, side: Side, name: string): { match: Match; i
   return { match: settle(n), id };
 }
 
+/** Why a rename can't go ahead, or null when it can. Names stay unique within each team the player is in. */
+export function renameProblem(m: Match, id: string, name: string): string | null {
+  const n = name.trim();
+  if (!n) return "Type a name";
+  const sides = m.teams.filter((t) => t.players.some((p) => p.id === id));
+  if (!sides.length) return "Player not found";
+  if (sides.some((t) => t.players.some((p) => p.id !== id && p.name.trim().toLowerCase() === n.toLowerCase()))) return `${n} is already in this team`;
+  return null;
+}
+
+/** Renames a player everywhere they appear, both teams for a common or solo player. Balls stay as they are. */
+export function renamePlayer(m: Match, id: string, name: string): Match {
+  if (renameProblem(m, id, name)) return m;
+  const n = clone(m);
+  for (const t of n.teams) for (const p of t.players) if (p.id === id) p.name = name.trim();
+  return n;
+}
+
 /** A player went home: they can't bat or bowl again. Balls already played stay as they are. */
 export function markLeft(m: Match, id: string): Match {
   if (hasLeft(m, id) || !m.teams.some((t) => t.players.some((p) => p.id === id))) return m;
@@ -1286,7 +1304,7 @@ export function startChase(teams: [Team, Team], rules: Rules, target: number, wi
 /** Same teams and today's rules, ready for the toss. Players who went home stay out. */
 export function rematch(m: Match, now = Date.now()): Match {
   const teams = clone(m).teams.map((t) => ({ ...t, players: t.players.filter((p) => !hasLeft(m, p.id)) })) as [Team, Team];
-  return { ...newMatch(teams, clone(m).rules), createdAt: now, prevId: m.id };
+  return { ...newMatch(teams, clone(m).rules), createdAt: now, prevId: m.id, ...(m.demo && { demo: true as const }) };
 }
 
 export interface Tally { played: number; drawn: number; wins: { name: string; wins: number }[] }

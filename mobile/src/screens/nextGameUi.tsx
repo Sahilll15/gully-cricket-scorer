@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import * as Notifications from "expo-notifications";
-import { Bell, CalendarDays, ChevronRight, Minus, Plus, Share2 } from "lucide-react-native";
+import { Bell, CalendarDays, ChevronRight, Minus, Plus, Share2 } from "@/ui/icons";
 import { uniqueNames } from "@shared/kitty";
 import {
   atTime, dayOptions, dayText, isOver, minutesOf, nextGameText, reminderAt, startOfDay, TIME_PRESETS, timeText, type NextGame,

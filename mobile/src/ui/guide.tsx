@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Check, CircleHelp, Lightbulb, X } from "lucide-react-native";
+import { Check, CircleHelp, Lightbulb, X } from "@/ui/icons";
 import { GLOSSARY } from "@shared/glossary";
 import { LIVE_TIPS, pickLiveTip, type LiveTip } from "@shared/nudges";
 import { useStore } from "@/lib/store";

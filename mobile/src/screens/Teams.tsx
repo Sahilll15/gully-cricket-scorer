@@ -20,13 +20,13 @@ import { cleanUpi, validUpi } from "@shared/upi";
 import {
   filterMatches, fmtFor, kindsPlayed, matchesLine, PROFILE_KINDS, skillCard, startKind, TIER_COLOR, yearsPlayed, type Kind, type SkillCard,
 } from "@shared/playerCard";
-import { ChevronRight, Merge, Pencil, Share2, Users, X } from "lucide-react-native";
+import { ChevronRight, Merge, Pencil, Share2, Users, X } from "@/ui/icons";
 import { AddFromGroup, GroupsSheet } from "./groups";
 import { pickPhoto } from "@/lib/photo";
 import { validPhoto } from "@shared/photo";
 import { Badge, ButtonRow, C, Card, ConfirmSheet, GhostButton, Header, Num, Page, Press, PrimaryButton, SectionTitle, Segmented, Sheet, tw, Txt } from "@/ui/ui";
 
-const FONTS = { "400": "Inter_400Regular", "500": "Inter_500Medium", "600": "Inter_600SemiBold", "700": "Inter_700Bold" } as const;
+const FONTS = { "400": "Poppins_400Regular", "500": "Poppins_500Medium", "600": "Poppins_600SemiBold", "700": "Poppins_700Bold" } as const;
 
 /** Text input; `outline` gives it a hairline border on the card surface that turns lime on focus. */
 export function TextField({ style, outline, weight = "400", ...p }: Omit<TextInputProps, "style"> & { style?: StyleProp<TextStyle>; outline?: boolean; weight?: keyof typeof FONTS }) {

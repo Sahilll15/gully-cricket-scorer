@@ -4,7 +4,7 @@ import * as E from "@shared/engine/engine";
 import type { Ball, Extra, Match, Player, Wicket, WicketKind } from "@shared/engine/types";
 import { BLOCK_TEXT, wicketCost } from "@shared/liveKit";
 import { revisedTarget } from "@shared/season";
-import { Plus } from "lucide-react-native";
+import { Plus, Undo2 } from "@/ui/icons";
 import { Badge, C, GhostButton, Num, Pill, Press, PrimaryButton, SectionTitle, Segmented, Sheet, Stepper, Txt, tw } from "@/ui/ui";
 import { nextBatterId, confirmWicketLabel } from "@shared/nextBatter";
 
@@ -51,7 +51,7 @@ export function PlayerPick({ players, value, set, disabled, note }: {
   );
 }
 
-/** Bowling figures are numbers, so they read in the mono face; words stay in Inter. */
+/** Bowling figures are numbers, so they read in the mono face; words stay in Poppins. */
 function NoteText({ on, text }: { on: boolean; text: string }) {
   const style = [tw`text-[11px] leading-tight`, { color: on ? "rgba(5,5,7,0.72)" : C.mute }];
   return /^\d/.test(text) ? <Num style={[style, { fontWeight: "500" }]}>{text}</Num> : <Txt style={[style, { fontWeight: "500" }]}>{text}</Txt>;
@@ -76,7 +76,7 @@ export function AddName({ onAdd, label }: { onAdd: (name: string) => void; label
       <TextInput value={v} onChangeText={setV} placeholder={label} accessibilityLabel={label} maxLength={20} onSubmitEditing={submit} submitBehavior="submit"
         returnKeyType="done" autoCapitalize="words" placeholderTextColor={C.mute} selectionColor={C.sun}
         onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
-        style={[tw`min-h-12 flex-1 rounded-[18px] border bg-panel px-4 text-[15px] text-fg ${focus ? "border-sun" : "border-line"}`, { fontFamily: "Inter_500Medium" }]} />
+        style={[tw`min-h-12 flex-1 rounded-[18px] border bg-panel px-4 text-[15px] text-fg ${focus ? "border-sun" : "border-line"}`, { fontFamily: "Poppins_500Medium" }]} />
       <Press onPress={submit} style={tw`min-h-12 flex-row items-center justify-center gap-1 rounded-[18px] border border-line bg-panel pl-3 pr-4`}>
         <Plus size={18} color={C.sun} strokeWidth={2.2} />
         <Txt style={tw`font-medium text-fg`}>Add</Txt>
@@ -147,7 +147,9 @@ export function OpenersSheet({ match, onStart, onClose }: { match: Match; onStar
   );
 }
 
-export function BowlerSheet({ match, onPick, onClose, onEnd, endLabel = "End innings instead" }: { match: Match; onPick: (m: Match) => void; onClose?: () => void; onEnd?: () => void; endLabel?: string }) {
+export function BowlerSheet({ match, onPick, onClose, onEnd, onUndo, endLabel = "End innings instead" }: {
+  match: Match; onPick: (m: Match) => void; onClose?: () => void; onEnd?: () => void; onUndo?: () => void; endLabel?: string;
+}) {
   const idx = match.innings.length - 1, field = E.otherSide(match.innings[idx].bat), solo = E.isSolo(match);
   const st = E.replay(match, idx), opts = E.bowlerOptions(match), opt = (id: string) => opts.find((o) => o.id === id);
   const fig = (id: string) => {
@@ -165,6 +167,16 @@ export function BowlerSheet({ match, onPick, onClose, onEnd, endLabel = "End inn
       {yet.length > 0 && st.bowlOrder.length > 0 && <Note style="mt-3">Yet to bowl: {yet.map((p) => p.name).join(", ")}. Give them a go?</Note>}
       {onEnd && (
         <View style={tw`mt-4`}><GhostButton onPress={onEnd} danger>{endLabel}</GhostButton></View>
+      )}
+      {onUndo && (
+        <View style={tw`mt-2`}>
+          <GhostButton onPress={onUndo}>
+            <View style={tw`flex-row items-center gap-2`}>
+              <Undo2 size={17} color={C.teal} strokeWidth={2.2} />
+              <Txt style={tw`text-[14px] font-medium text-fg`}>Undo last ball</Txt>
+            </View>
+          </GhostButton>
+        </View>
       )}
     </Sheet>
   );

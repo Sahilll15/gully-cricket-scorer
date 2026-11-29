@@ -1,6 +1,6 @@
 import * as E from "./engine/engine";
 import type { Ball, Match, Side } from "./engine/types";
-import { fmtOf, leaders, strikeRate, type Fmt, type Leader } from "./stats";
+import { fmtOf, leaders, realMatches, strikeRate, type Fmt, type Leader } from "./stats";
 
 /** Gully Book: history, records and bragging rights. Every function takes saved matches and one format. */
 
@@ -12,7 +12,7 @@ const teamPool = (pool: Match[]) => pool.filter((m) => !E.isSolo(m));
 
 /** Completed matches in one format, oldest first, so the earlier match keeps a tied record. */
 export const finished = (ms: Match[], fmt: Fmt) =>
-  ms.filter((m) => m.status === "done" && fmtOf(m) === fmt).sort((a, b) => a.createdAt - b.createdAt);
+  realMatches(ms).filter((m) => m.status === "done" && fmtOf(m) === fmt).sort((a, b) => a.createdAt - b.createdAt);
 
 function cached<T>(fn: (m: Match) => T): (m: Match) => T {
   const memo = new WeakMap<Match, T>();
@@ -100,7 +100,7 @@ export interface Overview { played: number; completed: number; runs: number; wic
 
 /** Played counts any match with an innings started; every total is from completed matches. */
 export function overview(matches: Match[], fmt: Fmt): Overview {
-  const played = matches.filter((m) => fmtOf(m) === fmt && m.innings.length).map((m) => m.createdAt);
+  const played = realMatches(matches).filter((m) => fmtOf(m) === fmt && m.innings.length).map((m) => m.createdAt);
   const o: Overview = { played: played.length, completed: 0, runs: 0, wickets: 0, sixes: 0, fours: 0, ducks: 0,
     first: played.length ? Math.min(...played) : null, last: played.length ? Math.max(...played) : null };
   for (const m of finished(matches, fmt)) {

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { FlatList, TextInput, View } from "react-native";
-import { Search } from "lucide-react-native";
+import { Search } from "@/ui/icons";
+import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/lib/store";
 import { economy, fmtOf, leaders, strikeRate } from "@shared/stats";
 import { overview } from "@shared/records";
@@ -35,7 +36,7 @@ export function History() {
                 <Search size={18} color={C.mute} strokeWidth={2} />
                 <TextInput value={q} onChangeText={setQ} placeholder="Search a team" accessibilityLabel="Search a team" returnKeyType="search" placeholderTextColor={C.mute} selectionColor={C.sun}
                   onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
-                  style={[tw`min-h-12 flex-1 text-[15px]`, { color: C.fg, fontFamily: "Inter_500Medium" }]} />
+                  style={[tw`min-h-12 flex-1 text-[15px]`, { color: C.fg, fontFamily: "Poppins_500Medium" }]} />
               </View>
             </Header>
             <View style={tw`gap-3 px-4`}>
@@ -108,47 +109,67 @@ function Summary({ matches, fmt, players }: { matches: Match[]; fmt: "limited" |
   );
 }
 
+type BoardItem = readonly [ReturnType<typeof leaders>[number], string, string];
+
+const BoardRow = memo(function BoardRow({ rank, name, sub, big, open }: { rank: number; name: string; sub: string; big: string; open: (name: string) => void }) {
+  return <RankRow rank={rank} name={name} sub={sub} big={big} first={rank === 1} onPress={() => open(name)} />;
+});
+
 export function Stats() {
-  const { matches, openPlayer, fmt } = useStore();
+  const { matches, openPlayer, fmt } = useStore(useShallow((s) => ({ matches: s.matches, openPlayer: s.openPlayer, fmt: s.fmt })));
   const [b, setB] = useState<Board>("runs");
-  const all = leaders(matches, fmt);
-  const dismissals = (r: (typeof all)[number]) => r.catches + r.runOuts + r.stumpings;
-  const rows = {
-    runs: [...all].filter((r) => r.runs).sort((x, y) => y.runs - x.runs).map((r) => [r, `${r.runs}`, `${r.balls} balls · ${r.matches} match${r.matches === 1 ? "" : "es"}`] as const),
-    wickets: [...all].filter((r) => r.wickets).sort((x, y) => y.wickets - x.wickets || x.conceded - y.conceded).map((r) => [r, `${r.wickets}`, `econ ${economy(r.conceded, r.legal).toFixed(1)}`] as const),
-    sr: [...all].filter((r) => r.balls >= 10).sort((x, y) => strikeRate(y.runs, y.balls) - strikeRate(x.runs, x.balls)).map((r) => [r, strikeRate(r.runs, r.balls).toFixed(0), `${r.runs} off ${r.balls}`] as const),
-    sixes: [...all].filter((r) => r.sixes).sort((x, y) => y.sixes - x.sixes).map((r) => [r, `${r.sixes}`, `${r.fours} fours too`] as const),
-    field: [...all].filter(dismissals).sort((x, y) => dismissals(y) - dismissals(x) || y.catches - x.catches)
-      .map((r) => [r, `${dismissals(r)}`, `${r.catches} caught · ${r.runOuts} run out · ${r.stumpings} stumped`] as const),
-  }[b];
+  const all = useMemo(() => leaders(matches, fmt), [matches, fmt]);
+  const rows = useMemo((): BoardItem[] => {
+    const dismissals = (r: (typeof all)[number]) => r.catches + r.runOuts + r.stumpings;
+    return {
+      runs: () => [...all].filter((r) => r.runs).sort((x, y) => y.runs - x.runs).map((r) => [r, `${r.runs}`, `${r.balls} balls · ${r.matches} match${r.matches === 1 ? "" : "es"}`] as const),
+      wickets: () => [...all].filter((r) => r.wickets).sort((x, y) => y.wickets - x.wickets || x.conceded - y.conceded).map((r) => [r, `${r.wickets}`, `econ ${economy(r.conceded, r.legal).toFixed(1)}`] as const),
+      sr: () => [...all].filter((r) => r.balls >= 10).sort((x, y) => strikeRate(y.runs, y.balls) - strikeRate(x.runs, x.balls)).map((r) => [r, strikeRate(r.runs, r.balls).toFixed(0), `${r.runs} off ${r.balls}`] as const),
+      sixes: () => [...all].filter((r) => r.sixes).sort((x, y) => y.sixes - x.sixes).map((r) => [r, `${r.sixes}`, `${r.fours} fours too`] as const),
+      field: () => [...all].filter(dismissals).sort((x, y) => dismissals(y) - dismissals(x) || y.catches - x.catches)
+        .map((r) => [r, `${dismissals(r)}`, `${r.catches} caught · ${r.runOuts} run out · ${r.stumpings} stumped`] as const),
+    }[b]();
+  }, [all, b]);
+  const renderItem = useCallback(({ item: [r, big, sub], index }: { item: BoardItem; index: number }) => (
+    <View style={tw`px-4`}><BoardRow rank={index + 1} name={r.name} sub={sub} big={big} open={openPlayer} /></View>
+  ), [openPlayer]);
   return (
-    <Page tabs>
-      <Header title="Stats" />
-      <View style={tw`gap-3 px-4 pt-4`}>
-        <FmtSwitch value={fmt} set={(v) => useStore.setState({ fmt: v })} />
-        <Summary matches={matches} fmt={fmt} players={all.length} />
-        <Segmented value={b} set={setB} items={[{ v: "runs", label: "Runs" }, { v: "wickets", label: "Wkts" }, { v: "sr", label: "SR" }, { v: "sixes", label: "6s" }, { v: "field", label: "Field" }]} />
-        {b === "sr" && <Txt style={tw`text-center text-xs text-mute`}>Players with at least 10 balls faced</Txt>}
-        <View>
-          {rows.map(([r, big, sub], i) => (
-            <RankRow key={r.name} rank={i + 1} name={r.name} sub={sub} big={big} first={i === 0} onPress={() => openPlayer(r.name)} />
-          ))}
-          {!rows.length && (
-            <View style={tw`items-center p-6`}>
-              <ChalkStumps />
-              <Txt style={tw`mt-2 text-center text-sm text-mute`}>{matches.some((m) => fmtOf(m) === fmt)
-                ? b === "field" ? "Name the fielder on a wicket to count it." : "Nothing here yet."
-                : fmt === "test" ? "No Test matches yet. Pick Test match when you set one up." : "Name your players when setting up a match and they show up here."}</Txt>
+    <Page tabs scroll={false} fade>
+      <FlatList
+        data={rows}
+        keyExtractor={(row) => row[0].name}
+        renderItem={renderItem}
+        initialNumToRender={12}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 24 }}
+        ListHeaderComponent={<>
+          <Header title="Stats" />
+          <View style={tw`gap-3 px-4 pt-4 pb-3`}>
+            <FmtSwitch value={fmt} set={(v) => useStore.setState({ fmt: v })} />
+            <Summary matches={matches} fmt={fmt} players={all.length} />
+            <Segmented value={b} set={setB} items={[{ v: "runs", label: "Runs" }, { v: "wickets", label: "Wkts" }, { v: "sr", label: "SR" }, { v: "sixes", label: "6s" }, { v: "field", label: "Field" }]} />
+            {b === "sr" && <Txt style={tw`text-center text-xs text-mute`}>Players with at least 10 balls faced</Txt>}
+          </View>
+        </>}
+        ListEmptyComponent={
+          <View style={tw`items-center p-6`}>
+            <ChalkStumps />
+            <Txt style={tw`mt-2 text-center text-sm text-mute`}>{matches.some((m) => fmtOf(m) === fmt)
+              ? b === "field" ? "Name the fielder on a wicket to count it." : "Nothing here yet."
+              : fmt === "test" ? "No Test matches yet. Pick Test match when you set one up." : "Name your players when setting up a match and they show up here."}</Txt>
+          </View>
+        }
+        ListFooterComponent={<>
+          {all.length > 0 && (
+            <View style={tw`px-4 pt-3`}>
+              <Press onPress={() => void shareCsv(statsCsv(matches, fmt), csvName(fmt))} accessibilityLabel="Export CSV" style={tw`min-h-10 self-center px-3 items-center justify-center`}>
+                <Txt style={tw`text-sm font-semibold text-mute`}>Export CSV</Txt>
+              </Press>
             </View>
           )}
-        </View>
-        {all.length > 0 && (
-          <Press onPress={() => void shareCsv(statsCsv(matches, fmt), csvName(fmt))} accessibilityLabel="Export CSV" style={tw`min-h-10 self-center px-3 items-center justify-center`}>
-            <Txt style={tw`text-sm font-semibold text-mute`}>Export CSV</Txt>
-          </Press>
-        )}
-      </View>
-      <View style={tw`px-4`}><AdBanner /></View>
+          <View style={tw`px-4`}><AdBanner /></View>
+        </>}
+      />
     </Page>
   );
 }

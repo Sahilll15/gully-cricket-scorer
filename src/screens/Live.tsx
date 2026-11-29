@@ -13,6 +13,7 @@ import { liveSupported, newCode, newLiveKey, newMoveToken, scoreLink, watchLink 
 import { canScore, deviceId, movedAway } from "../device";
 import { track } from "../track";
 import { EV } from "../events";
+import { tossLine } from "../toss";
 
 const buzz = (p: number | number[]) => { if (navigator.vibrate) navigator.vibrate(p); };
 
@@ -80,8 +81,7 @@ export default function Live() {
 
   function show(input: BallInput, before?: Match, after?: Match) {
     if (input.wicket || (before && after && K.ballWasOut(before, after))) { setFlash({ text: "OUT!", tone: "text-out", key: Date.now() }); buzz([60, 40, 120]); }
-    else if (!input.extra && !input.wall && input.runs === 6) { setFlash({ text: "SIX!", tone: "text-six", key: Date.now() }); buzz([30, 30, 80]); }
-    else if (!input.extra && !input.wall && input.runs === 4) { setFlash({ text: "FOUR!", tone: "text-four", key: Date.now() }); buzz([30, 30, 80]); }
+    else if (!input.extra && !input.wall && (input.runs === 6 || input.runs === 4)) buzz([30, 30, 80]);
     else buzz(15);
   }
   const clearMods = () => { setArmed(null); setTouched(false); setMissed(false); setWall(null); setOt(0); };
@@ -200,8 +200,8 @@ export default function Live() {
             {test
               ? <>{status ? <b className="text-sun">{status}</b> : <>Run rate {E.runRate(st.runs, st.legal, bpo).toFixed(2)}</>}{capText}</>
               : tgt !== null
-              ? <>Need <b className="text-sun">{Math.max(0, need)}</b> off <b className="text-sun">{left}</b> ball{left === 1 ? "" : "s"} · Target {tgt} · RRR {left ? ((need * bpo) / left).toFixed(2) : "-"}</>
-              : <>Run rate {E.runRate(st.runs, st.legal, bpo).toFixed(2)}{m.toss && idx === 0 && st.legal === 0 ? ` · ${m.teams[m.toss.winner].name} won the toss, chose to ${m.toss.choice}` : ""}</>}
+              ? <>Need <b className="text-sun">{Math.max(0, need)}</b> off <b className="text-sun">{left}</b> ball{left === 1 ? "" : "s"} · Target {tgt} · RRR {left && need > 0 ? ((need * bpo) / left).toFixed(2) : "-"}</>
+              : <>Run rate {E.runRate(st.runs, st.legal, bpo).toFixed(2)}{tossLine(m) && idx === 0 && st.legal === 0 ? ` · ${tossLine(m)}` : ""}</>}
             {st.penalties > 0 && <> · incl. {st.penalties} penalty</>}
           </p>
           </>}

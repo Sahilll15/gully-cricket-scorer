@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Dimensions, Easing, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
-import { FileText, Handshake, Image as ImageIcon, RotateCcw, Share2, Star, Trophy, Undo2, type LucideIcon } from "lucide-react-native";
+import { FileText, Handshake, Image as ImageIcon, Pencil, RotateCcw, Share2, Star, Trophy, Undo2, type LucideIcon } from "@/ui/icons";
 import * as E from "@shared/engine/engine";
 import type { Match } from "@shared/engine/types";
 import { canScore } from "@/lib/device";
 import { useMatch, useStore } from "@/lib/store";
 import { sendText, shareImage, sharePdf, shareText, type ImageKind } from "@/lib/share";
 import { AdBanner } from "@/ui/AdBanner";
-import { Badge, Board, ButtonRow, C, Card, GhostButton, Header, Num, Page, Press, PrimaryButton, ScoreHero, Sheet, Txt, tw, NotFound } from "@/ui/ui";
+import { Badge, Board, ButtonRow, C, Card, GhostButton, Header, Num, Page, Press, PrimaryButton, ScoreHero, Txt, tw, NotFound } from "@/ui/ui";
 import { SmallCard } from "@/ui/ScorecardImages";
 import { MatchPoster, WinnerPoster } from "@/ui/Posters";
 import { AwardsCard } from "@/ui/Charts";
@@ -17,12 +17,15 @@ import { playerOfTheMatch } from "@shared/mvp";
 import { soloLines } from "@shared/share";
 import { shouldPrompt } from "@shared/sharePrompt";
 import { OpenersSheet, SoloTable, SoloTurnSheet } from "./sheets";
+import { RenameSheet } from "./liveSheets";
 import { canRematch, rematchMatch, tallyText } from "@shared/afterMatch";
 import { SeriesAfterMatch } from "./Series";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
 
 const FRAMES = 260;
+const CONFETTI_MS = (FRAMES * 1000) / 60;
+const PLACEHOLDER = /^player \d+$/i;
 const COLORS = [C.sun, C.sun, C.teal, C.mute, "#ffffff"];
 const lbl = [tw`text-[12px] font-medium text-mute`, { letterSpacing: 0.4 }];
 
@@ -182,19 +185,63 @@ function scores(m: Match) {
 
 const rematchShown = (m: Match) => canRematch(m) && canScore(m);
 
-/** Right after a match ends: one tap to send the scorecard to the group chat. */
-function SharePrompt({ m }: { m: Match }) {
-  const [open, setOpen] = useState(() => shouldPrompt(m));
+/** Right after a match ends, once the celebration is over: one tap to send the scorecard to the group chat. */
+function ShareAsk({ m, delay }: { m: Match; delay: number }) {
+  const [want] = useState(() => !m.demo && shouldPrompt(m));
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!want) return;
+    const t = setTimeout(() => setOpen(true), delay);
+    return () => clearTimeout(t);
+  }, [want, delay]);
   if (!open) return null;
   return (
-    <Sheet title="Send the result to your group?" onClose={() => setOpen(false)}
-      footer={<PrimaryButton onPress={() => { track(EV.result_prompt, { act: "send" }); void shareImage(m, "full"); setOpen(false); }}>Send scorecard on WhatsApp</PrimaryButton>}>{null}</Sheet>
+    <Card style={tw`gap-3 p-4`}>
+      <Txt accessibilityLiveRegion="polite" style={tw`text-[16px] font-semibold text-fg`}>Send the result to your group?</Txt>
+      <PrimaryButton onPress={() => { track(EV.result_prompt, { act: "send" }); void shareImage(m, "full"); setOpen(false); }}>
+        <IconLabel mark={<WhatsApp color={C.ink} />} tone={C.ink} strong>Send scorecard on WhatsApp</IconLabel>
+      </PrimaryButton>
+      <GhostButton onPress={() => setOpen(false)}>Not now</GhostButton>
+    </Card>
+  );
+}
+
+/** Undo sits right under the result, where a wrong last ball gets noticed. */
+function UndoLast({ m }: { m: Match }) {
+  const undo = useStore((s) => s.undo);
+  if (!canScore(m)) return null;
+  return <GhostButton onPress={() => undo(m.id)}><IconLabel icon={Undo2} tone={C.teal}>Undo last ball</IconLabel></GhostButton>;
+}
+
+/** Placeholder names don't count in stats, so offer to name them while everyone is still around. */
+function NamePlayers({ m }: { m: Match }) {
+  const put = useStore((s) => s.put);
+  const [open, setOpen] = useState(false);
+  if (m.demo || !canScore(m) || !m.teams.some((t) => t.players.some((p) => PLACEHOLDER.test(p.name)))) return null;
+  return (
+    <Card style={tw`gap-3 p-4`}>
+      <Txt style={tw`text-[14px] leading-5 text-teal`}>Players called Player 1, Player 2 don't count in your stats. Name them and this match counts.</Txt>
+      <GhostButton onPress={() => setOpen(true)}><IconLabel icon={Pencil}>Name the players</IconLabel></GhostButton>
+      {open && <RenameSheet match={m} id={null} onClose={() => setOpen(false)} onSave={put} />}
+    </Card>
+  );
+}
+
+/** The demo never counts. Offer to clear it away and set up a real match. */
+function DemoDone({ m }: { m: Match }) {
+  const { go, remove } = useStore();
+  if (!m.demo) return null;
+  return (
+    <Card style={tw`gap-3 p-4`}>
+      <Txt style={tw`text-[14px] leading-5 text-teal`}>That was the demo. It doesn't count in your stats or the Gully Book.</Txt>
+      <PrimaryButton onPress={() => { go("home"); remove(m.id); setTimeout(() => go("setup"), 60); }}>Delete the demo, start a real match</PrimaryButton>
+    </Card>
   );
 }
 
 export default function Result() {
   const m = useMatch();
-  const { go, put, undo } = useStore();
+  const { go, put } = useStore();
   const [superOver, setSuperOver] = useState(false);
   useEffect(() => { if (m && m.status !== "done") go("live"); }, [m, go]);
   if (!m) return <NotFound what="match" />;
@@ -210,7 +257,6 @@ export default function Result() {
 
   return (
     <View style={tw`flex-1`}>
-      <SharePrompt m={m} />
       <Page>
         <Header title="Match summary" back={() => go("home")} />
         <View style={tw`gap-3 px-4 pt-1`}>
@@ -240,7 +286,12 @@ export default function Result() {
               );
             })}
           </ScoreHero>
+          <UndoLast m={m} />
           {canSuper && canScore(m) && <PrimaryButton tone="navy" onPress={() => setSuperOver(true)}>Play a super over</PrimaryButton>}
+          <DemoDone m={m} />
+          <Rematch m={m} />
+          <ShareAsk m={m} delay={winner ? CONFETTI_MS : 500} />
+          <NamePlayers m={m} />
           {m.series && <SeriesAfterMatch m={m} />}
           {potm && <PotmCard name={potm.name} line={potm.line} />}
           <View style={tw`flex-row gap-2`}>
@@ -257,13 +308,7 @@ export default function Result() {
           </View>
           <AwardsCard m={m} />
           <Sharing m={m} text={() => void shareText(m)} textLabel="Send as text" />
-          {canScore(m) ? (
-            <ButtonRow labels={["Full scorecard", "Undo last ball"]} icon size={14}>
-              <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>
-              <GhostButton onPress={() => undo(m.id)}><IconLabel icon={Undo2} tone={C.mute}>Undo last ball</IconLabel></GhostButton>
-            </ButtonRow>
-          ) : <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>}
-          <Rematch m={m} />
+          <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>
           {m.series ? null : m.cup
             ? <PrimaryButton tone="navy" onPress={() => { useStore.setState({ cupId: m.cup!.id }); go("cup"); }}>Back to the cup</PrimaryButton>
             : rematchShown(m) ? null : <PrimaryButton tone="navy" onPress={() => go("setup")}>Play again, same teams</PrimaryButton>}
@@ -283,7 +328,7 @@ const soloText = (m: Match) =>
 const BOWL: [string, number][] = [["O", 36], ["W", 30], ["R", 34], ["Econ", 44]];
 
 function SoloResult({ m }: { m: Match }) {
-  const { go, undo } = useStore();
+  const { go } = useStore();
   const res = E.result(m)!, rows = E.soloStandings(m), potm = playerOfTheMatch(m);
   const winner = rows.find((r) => r.id === res.winnerId), second = winner ? rows.find((r) => r.id !== winner.id) : undefined;
   const bowlers = rows.filter((r) => r.bowled > 0).sort((a, b) => b.wickets - a.wickets || a.conceded - b.conceded);
@@ -325,6 +370,11 @@ function SoloResult({ m }: { m: Match }) {
               )}
             </ScoreHero>
           )}
+          <UndoLast m={m} />
+          <DemoDone m={m} />
+          <Rematch m={m} />
+          <ShareAsk m={m} delay={winner ? CONFETTI_MS : 500} />
+          <NamePlayers m={m} />
           {potm && <PotmCard name={potm.name} line={potm.line} />}
           <Txt style={[lbl, tw`mt-2`]}>Standings</Txt>
           <Card style={tw`p-0 overflow-hidden`}><SoloTable match={m} full highlight={res.winnerId} /></Card>
@@ -346,13 +396,7 @@ function SoloResult({ m }: { m: Match }) {
           </Card>
           <AwardsCard m={m} />
           <Sharing m={m} text={() => { track(EV.share, { what: "text" }); void sendText(soloText(m)); }} textLabel="Send standings as text" />
-          {canScore(m) ? (
-            <ButtonRow labels={["Full scorecard", "Undo last ball"]} icon size={14}>
-              <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>
-              <GhostButton onPress={() => undo(m.id)}><IconLabel icon={Undo2} tone={C.mute}>Undo last ball</IconLabel></GhostButton>
-            </ButtonRow>
-          ) : <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>}
-          <Rematch m={m} />
+          <GhostButton onPress={() => go("scorecard")}><IconLabel tone={C.teal}>Full scorecard</IconLabel></GhostButton>
           {rematchShown(m) ? null : <PrimaryButton tone="navy" onPress={again}><IconLabel icon={RotateCcw}>Play again, same players</IconLabel></PrimaryButton>}
           <View style={tw`pt-3`}><AdBanner /></View>
         </View>

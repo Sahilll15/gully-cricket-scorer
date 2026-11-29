@@ -3,7 +3,7 @@ import { ScrollView, TextInput, View, type TextInputProps } from "react-native";
 import {
   ArrowUp, Building2, CalendarDays, Check, CircleDot, Flame, Footprints, Gauge, Handshake, PersonStanding, Rocket, Shuffle,
   Timer, User, Users, Box, Hourglass, type LucideIcon,
-} from "lucide-react-native";
+} from "@/ui/icons";
 import * as E from "@shared/engine/engine";
 import type { Match, Player, Rules, Side, Surface } from "@shared/engine/types";
 import { PRESETS, type PresetId } from "@shared/presets";
@@ -18,7 +18,7 @@ export function Field({ style, ...p }: TextInputProps) {
   return (
     <TextInput placeholderTextColor={C.mute} selectionColor={C.sun} {...p}
       onFocus={(e) => { setFocus(true); p.onFocus?.(e); }} onBlur={(e) => { setFocus(false); p.onBlur?.(e); }}
-      style={[tw`min-h-12 rounded-2xl border ${focus ? "border-sun" : "border-line"} bg-cream px-4 text-[15px] text-fg`, { fontFamily: "Inter_400Regular" }, style]} />
+      style={[tw`min-h-12 rounded-2xl border ${focus ? "border-sun" : "border-line"} bg-cream px-4 text-[15px] text-fg`, { fontFamily: "Poppins_400Regular" }, style]} />
   );
 }
 

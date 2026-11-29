@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import Svg, { G, Path, Rect, Text as SvgText } from "react-native-svg";
-import { Timer } from "lucide-react-native";
+import { Timer } from "@/ui/icons";
 import * as E from "@shared/engine/engine";
 import type { BallInput, Match, Rules, Side } from "@shared/engine/types";
 import * as K from "@shared/liveKit";
 import { AddName, Grid, Label, Note, PlayerPick } from "./sheets";
+import { useStore } from "@/lib/store";
+import { playerPool } from "@shared/stats";
+import { suggestNames } from "@shared/nameSuggest";
 import { C, GhostButton, Num, Pill, Press, PrimaryButton, Segmented, Sheet, Stepper, Toggle, Txt, tw } from "@/ui/ui";
 
 const HAIR = "#24242d";
+/** Edges of controls on the keypad panel: about 3:1 against it so they still read in sunlight. */
+export const KEY_LINE = "#60606e";
 const OUT_BG = "#2b1311", OUT_LINE = "#4a1f1a";
 const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
@@ -16,7 +21,7 @@ const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric"
 export function Chip({ on, onPress, children, a11y }: { on?: boolean; onPress: () => void; children: ReactNode; a11y?: string }) {
   return (
     <Press onPress={onPress} accessibilityLabel={a11y} accessibilityState={{ selected: !!on }}
-      style={{ minHeight: 36, borderRadius: 99, borderWidth: 1, borderColor: on ? C.sun : "#24242d", backgroundColor: on ? C.sun : "transparent",
+      style={{ minHeight: 36, borderRadius: 99, borderWidth: 1, borderColor: on ? C.sun : KEY_LINE, backgroundColor: on ? C.sun : "transparent",
         paddingHorizontal: 14, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 }}>
       {typeof children === "string" ? <Txt style={{ fontSize: 12, fontWeight: on ? "600" : "500", color: on ? C.ink : C.teal }} numberOfLines={1} maxFontSizeMultiplier={1.3}>{children}</Txt> : children}
     </Press>
@@ -28,7 +33,7 @@ function Input({ value, set, placeholder }: { value: string; set: (v: string) =>
   return (
     <TextInput value={value} onChangeText={set} placeholder={placeholder} accessibilityLabel={placeholder} maxLength={40} placeholderTextColor={C.mute} selectionColor={C.sun}
       onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
-      style={[tw`mt-3 min-h-12 rounded-[18px] border bg-panel px-4 text-[15px] text-fg ${focus ? "border-sun" : "border-line"}`, { fontFamily: "Inter_500Medium" }]} />
+      style={[tw`mt-3 min-h-12 rounded-[18px] border bg-panel px-4 text-[15px] text-fg ${focus ? "border-sun" : "border-line"}`, { fontFamily: "Poppins_500Medium" }]} />
   );
 }
 
@@ -60,7 +65,7 @@ const BOXES = [{ z: 9, x: 20, y: 10, w: 200, h: 60 }, { z: 11, x: 10, y: 80, w: 
 export function WagonSheet({ box, onPick, onSkip }: { box: boolean; onPick: (zone: number) => void; onSkip: () => void }) {
   const [hot, setHot] = useState<number | null>(null);
   const pick = (z: number) => { setHot(z); onPick(z); };
-  const font = { fontFamily: "Inter_600SemiBold" };
+  const font = { fontFamily: "Poppins_600SemiBold" };
   return (
     <Sheet title="Where did it go?" onClose={onSkip}>
       <View style={tw`items-center`}>
@@ -322,5 +327,55 @@ export function TurfChip({ end, onPress, onAlert }: { end: number; onPress: () =
       {left > 0 ? <Txt style={[tw`text-[12px]`, { color: ink }]}><Num style={[tw`text-[12px]`, { color: tone === "plain" ? C.fg : ink }]}>{K.clock(left)}</Num> left</Txt>
         : <Txt style={[tw`text-[12px] font-semibold`, { color: ink }]}>Time's up</Txt>}
     </Press>
+  );
+}
+
+const PLACEHOLDER = /^player \d+$/i;
+
+/** Rename anyone in the match. Opens on one player, or lists everyone when `id` is null. */
+export function RenameSheet({ match: m, id, onSave, onClose }: { match: Match; id: string | null; onSave: (m: Match) => void; onClose: () => void }) {
+  const [who, setWho] = useState<string | null>(id);
+  const start = (pid: string | null) => { const n = E.playerName(m, pid); return PLACEHOLDER.test(n) ? "" : n; };
+  const [v, setV] = useState(() => start(id));
+  const [focus, setFocus] = useState(false);
+  const matches = useStore((s) => s.matches), teams = useStore((s) => s.teams);
+  const known = useMemo(() => {
+    const here = new Set(m.teams.flatMap((t) => t.players.map((p) => p.name.toLowerCase())));
+    return playerPool(matches, teams).filter((n) => !here.has(n.toLowerCase()));
+  }, [matches, teams, m.teams]);
+  const shown = v.trim() ? suggestNames(known, v) : known.slice(0, 12);
+  const problem = who ? E.renameProblem(m, who, v) : "Pick a player";
+  // Opened on one player it closes after saving; opened on the list it goes back to the list for the next name.
+  const save = (name = v) => {
+    if (!who || E.renameProblem(m, who, name)) return;
+    onSave(E.renamePlayer(m, who, name));
+    if (id) onClose(); else { setWho(null); setV(""); }
+  };
+  const sides: Side[] = E.isSolo(m) ? [0] : [0, 1];
+  return (
+    <Sheet title={who ? `Rename ${E.playerName(m, who)}` : "Rename a player"} onClose={onClose}
+      footer={who ? <PrimaryButton disabled={!!problem} onPress={() => save()}>Save name</PrimaryButton> : undefined}>
+      {!who ? <>
+        <Txt style={tw`mb-3 text-sm text-mute`}>Pick who to rename. Their runs and wickets stay, and named players count in your stats.</Txt>
+        {sides.map((s) => (
+          <View key={s} style={tw`mb-4`}>
+            {sides.length > 1 && <Label>{m.teams[s].name}</Label>}
+            <PlayerPick players={m.teams[s].players} value={null} set={(pid) => { setWho(pid); setV(start(pid)); }} />
+          </View>
+        ))}
+      </> : <>
+        <TextInput value={v} onChangeText={setV} placeholder="Their name" accessibilityLabel="New name" maxLength={20} autoFocus autoCapitalize="words"
+          returnKeyType="done" onSubmitEditing={() => save()} placeholderTextColor={C.mute} selectionColor={C.sun}
+          onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
+          style={[tw`min-h-12 rounded-[18px] border bg-panel px-4 text-[15px] text-fg ${focus ? "border-sun" : "border-line"}`, { fontFamily: "Poppins_500Medium" }]} />
+        {!!v.trim() && !!problem && <Txt style={tw`mt-2 text-[13px] text-out`}>{problem}</Txt>}
+        {shown.length > 0 && <>
+          <Txt style={tw`mt-4 mb-2 text-[12px] font-medium text-mute`}>Played before, tap to use</Txt>
+          <View style={tw`flex-row flex-wrap gap-2`}>
+            {shown.map((n) => <Pill key={n} onPress={() => save(n)}>{n}</Pill>)}
+          </View>
+        </>}
+      </>}
+    </Sheet>
   );
 }

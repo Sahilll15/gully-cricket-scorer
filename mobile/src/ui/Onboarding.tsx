@@ -3,7 +3,7 @@ import { Animated, Modal, ScrollView, View, useWindowDimensions, type NativeScro
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BookOpen, Mic, Radio, SlidersHorizontal, type LucideIcon } from "lucide-react-native";
+import { BookOpen, Mic, Radio, SlidersHorizontal, type LucideIcon } from "@/ui/icons";
 import { useStore } from "@/lib/store";
 import { navigate } from "@/lib/nav";
 import { C, Press, PrimaryButton, Txt, tw } from "./ui";

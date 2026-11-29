@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { TextInput, View } from "react-native";
-import { Check, Coins, Plus, X } from "lucide-react-native";
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { FlatList, TextInput, View } from "react-native";
+import { Check, Coins, Plus, X } from "@/ui/icons";
 import type { Match } from "@shared/engine/types";
 import {
   balances, matchPlayers, newExpense, newSettlement, newStake, openDebts, settleUp, turfExpense, turfSplit, uniqueNames,
@@ -11,6 +11,7 @@ import { cleanUpi, upiLink, validUpi } from "@shared/upi";
 import {
   expenseDefaults, expenseTitle, history, inr, isEmpty, KINDS, knownNames, liveStakes, matchTitle, pickableMatches, pot, shortDate, STAKE_IDEAS, type HistoryItem,
 } from "@shared/kittyView";
+import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
@@ -222,10 +223,34 @@ function UpiSheet({ t, onClose }: { t: Transfer; onClose: () => void }) {
   );
 }
 
+/** One expense or payment in the kitty history; memoized because the history only grows. */
+const HistoryRow = memo(function HistoryRow({ it, first, onDelete }: { it: HistoryItem; first: boolean; onDelete: (it: HistoryItem) => void }) {
+  return (
+    <Row first={first}>
+      <View style={tw`flex-1 min-w-0`}>
+        {it.kind === "expense" ? <>
+          <Txt style={tw`text-[15px] font-medium`} numberOfLines={1}>{expenseTitle(it.x)}</Txt>
+          <Txt style={tw`text-xs text-mute`} numberOfLines={1}>
+            {`${it.x.paidBy} paid, ${it.x.split.length === 1 ? `for ${it.x.split[0]}` : `split ${it.x.split.length} ways`}, ${shortDate(it.x.createdAt)}`}
+          </Txt>
+        </> : <>
+          <Txt style={tw`text-[15px] font-medium`} numberOfLines={1}>{`${it.x.from} paid ${it.x.to}`}</Txt>
+          <Txt style={tw`text-xs text-mute`}>{`Settled up, ${shortDate(it.x.createdAt)}`}</Txt>
+        </>}
+      </View>
+      <Num style={tw`text-[16px]`}>{rs(it.x.amount)}</Num>
+      <DeleteBtn onPress={() => onDelete(it)} label="Delete" />
+    </Row>
+  );
+});
+
 type Del = { kind: "item"; it: HistoryItem } | { kind: "stake"; s: Stake };
 
 export default function Kitty() {
-  const { go, kitty, matches, teams, scanKitty, addSettlement, resolveDebt, settleStake, removeKittyItem } = useStore();
+  const { go, kitty, matches, teams, scanKitty, addSettlement, resolveDebt, settleStake, removeKittyItem } = useStore(useShallow((s) => ({
+    go: s.go, kitty: s.kitty, matches: s.matches, teams: s.teams, scanKitty: s.scanKitty, addSettlement: s.addSettlement,
+    resolveDebt: s.resolveDebt, settleStake: s.settleStake, removeKittyItem: s.removeKittyItem,
+  })));
   const [sheet, setSheet] = useState<"expense" | "turf" | "stake" | null>(null);
   const [del, setDel] = useState<Del | null>(null);
   const [qr, setQr] = useState<Transfer | null>(null);
@@ -237,7 +262,11 @@ export default function Kitty() {
   const where = (id?: string) => { const m = id ? byId.get(id) : undefined; return m ? `${matchTitle(m)}, ${shortDate(m.createdAt)}` : "Deleted match"; };
   const debts = Object.entries(openDebts(kitty.debts));
   const stakes = liveStakes(kitty);
-  const items = history(kitty);
+  const items = useMemo(() => history(kitty), [kitty]);
+  const askDelete = useCallback((it: HistoryItem) => setDel({ kind: "item", it }), []);
+  const renderItem = useCallback(({ item, index }: { item: HistoryItem; index: number }) => (
+    <View style={tw`px-4`}><HistoryRow it={item} first={index === 0} onDelete={askDelete} /></View>
+  ), [askDelete]);
   const count = kitty.expenses.filter((e) => !e.deleted).length;
 
   const sheets = <>
@@ -285,8 +314,7 @@ export default function Kitty() {
     );
   }
 
-  return (
-    <Page>
+  const top = (<>
       <Header title="Kitty" back={() => go("home")} />
       <View style={tw`px-4 pt-2 gap-6`}>
         <ScoreHero>
@@ -368,30 +396,14 @@ export default function Kitty() {
             </Row>
           )) : <Txt style={tw`py-2 text-[14px] text-mute`}>Set what the losing side owes, like "Losers buy chai".</Txt>}
         </View>
-
-        {items.length > 0 && (
-          <View>
-            <SectionTitle>History</SectionTitle>
-            {items.map((it, i) => (
-              <Row key={it.x.id} first={i === 0}>
-                <View style={tw`flex-1 min-w-0`}>
-                  {it.kind === "expense" ? <>
-                    <Txt style={tw`text-[15px] font-medium`} numberOfLines={1}>{expenseTitle(it.x)}</Txt>
-                    <Txt style={tw`text-xs text-mute`} numberOfLines={1}>
-                      {`${it.x.paidBy} paid, ${it.x.split.length === 1 ? `for ${it.x.split[0]}` : `split ${it.x.split.length} ways`}, ${shortDate(it.x.createdAt)}`}
-                    </Txt>
-                  </> : <>
-                    <Txt style={tw`text-[15px] font-medium`} numberOfLines={1}>{`${it.x.from} paid ${it.x.to}`}</Txt>
-                    <Txt style={tw`text-xs text-mute`}>{`Settled up, ${shortDate(it.x.createdAt)}`}</Txt>
-                  </>}
-                </View>
-                <Num style={tw`text-[16px]`}>{rs(it.x.amount)}</Num>
-                <DeleteBtn onPress={() => setDel({ kind: "item", it })} label="Delete" />
-              </Row>
-            ))}
-          </View>
-        )}
       </View>
+      {items.length > 0 && <View style={tw`px-4 pt-6`}><SectionTitle>History</SectionTitle></View>}
+  </>);
+
+  return (
+    <Page scroll={false} fade>
+      <FlatList data={items} keyExtractor={(it) => it.x.id} renderItem={renderItem} ListHeaderComponent={top}
+        keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }} />
       {sheets}
     </Page>
   );

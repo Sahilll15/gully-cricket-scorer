@@ -33,7 +33,7 @@ export function boardText(group: PlayerGroup, rows: BoardRow[], span: Span, base
 
 /** One line a group can send on Sunday: how many matches, and who led. Null if nothing was played. */
 export function weeklyNudge(matches: Match[], group: PlayerGroup, base: string, now = Date.now()): string | null {
-  const played = matches.filter((m) => m.createdAt >= now - WEEK && m.status === "done");
+  const played = matches.filter((m) => m.createdAt >= now - WEEK && m.status === "done" && !m.demo);
   const rows = groupBoard(matches, group, "week", now);
   if (!played.length || !rows.length) return null;
   const top = [...rows].sort((a, b) => b.runs - a.runs)[0];

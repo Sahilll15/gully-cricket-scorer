@@ -5,7 +5,7 @@ import type { Match, Rules } from "@shared/engine/types";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
-import { Repeat } from "lucide-react-native";
+import { Repeat } from "@/ui/icons";
 import { Badge, C, Card, ConfirmSheet, Header, Num, Page, Press, PrimaryButton, ScoreHero, SectionTitle, Segmented, Stepper, tw, Txt, NotFound } from "@/ui/ui";
 import { MatchCard } from "./Home";
 import { TextField } from "./Teams";

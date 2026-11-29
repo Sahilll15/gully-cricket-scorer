@@ -66,7 +66,7 @@ describe("rematch", () => {
   it("swaps who bats first and links back to the last match", () => {
     const m = teamMatch(), n = rematchMatch(m, m.createdAt + 1000);
     expect(n.prevId).toBe(m.id);
-    expect(n.toss).toEqual({ winner: 1, choice: "bat" });
+    expect(n.toss).toEqual({ winner: 1, choice: "bat", skipped: true });
     expect(n.status).toBe("setup");
     expect(canRematch(m)).toBe(true);
     expect(canRematch({ ...m, cup: { id: "c", fixtureId: "f" } })).toBe(false);

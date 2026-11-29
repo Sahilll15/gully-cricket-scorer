@@ -60,7 +60,7 @@ footer{margin-top:18px;color:#777;font-size:10px;border-top:1px solid #ddd;paddi
 export function scoresheetHtml(m: Match): string {
   const res = E.result(m), solo = E.isSolo(m), awards = matchAwards(m), rows = mvp(m);
   const title = solo ? `Solo, ${m.teams[0].players.length} players` : `${m.teams[0].name} vs ${m.teams[1].name}`;
-  const toss = !solo && m.toss ? `Toss: ${m.teams[m.toss.winner].name}, elected to ${m.toss.choice}` : "";
+  const toss = !solo && m.toss && !m.toss.skipped ? `Toss: ${m.teams[m.toss.winner].name}, elected to ${m.toss.choice}` : "";
   const standings = solo ? `<h3>Standings</h3>${table(["#", "Player", "R", "B", "SR", "4s", "6s", "Out", "W"], E.soloStandings(m).map((r, i) =>
     [i + 1, r.name, r.runs, r.balls, r.strikeRate.toFixed(0), r.fours, r.sixes, r.outs, r.wickets]), 2)}` : "";
   const aw = awards.length ? `<h3>Awards</h3><div class="aw">${awards.map((a) => `<div><b>${esc(a.title)}</b>${esc(a.name)}, ${esc(a.line)}</div>`).join("")}</div>` : "";

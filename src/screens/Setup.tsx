@@ -7,6 +7,7 @@ import { suggestNames, typedName, withoutTypedName } from "../nameSuggest";
 import { nextRules, planned, seriesScore } from "../engine/series";
 import { track } from "../track";
 import { EV } from "../events";
+import { flipCoin, noToss, tossWon } from "../toss";
 import { flag, matchStartParams, presetIdOf } from "../matchEvents";
 import { OpenersSheet, SoloTurnSheet } from "../sheets";
 import { Badge, Card, cx, Header, PrimaryButton, Segmented, Sheet } from "../ui";
@@ -242,7 +243,9 @@ export default function Setup() {
     setSoloNames([]); setFrenchFirst(null); setProt([]); setFair(null); setChaseOn(false);
     useStore.setState({ lastSetup: null });
   };
-  const [toss, setToss] = useState<{ winner: Side; face: string } | null>(null);
+  const [tossWinner, setTossWinner] = useState<Side | null>(null);
+  const [face, setFace] = useState<string | null>(null);
+  const [skipToss, setSkipToss] = useState(false);
   const [flipping, setFlipping] = useState(false);
   const [pending, setPending] = useState<Match | null>(null);
   const [tossOpen, setTossOpen] = useState(false);
@@ -306,9 +309,11 @@ export default function Setup() {
     ? `${(chaseSide === 0 ? a : b) || "Team"} need ${targetRuns} to win. ${chaseSide === 0 ? b || "Team B" : a || "Team A"} lost ${down} wicket${down === 1 ? "" : "s"}.` : null;
 
   function flip() {
-    setFlipping(true); setToss(null);
-    setTimeout(() => { setToss({ winner: Math.random() < 0.5 ? 0 : 1, face: Math.random() < 0.5 ? "HEADS" : "TAILS" }); setFlipping(false); }, 1300);
+    setFlipping(true); setTossWinner(null); setFace(null);
+    setTimeout(() => { const c = flipCoin(); setTossWinner(c.winner); setFace(c.face); setFlipping(false); }, 1300);
   }
+  const closeToss = () => { if (!flipping) { setTossOpen(false); setTossWinner(null); setFace(null); setSkipToss(false); } };
+  const teamName = (sd: Side) => (sd === 0 ? a : b).trim() || (sd === 0 ? "Team A" : "Team B");
   function saveTeams(pair: Team[], c: Player | null) {
     for (const t of pair) if (!/^team [ab]$/i.test(t.name)) saveTeam(t.name, t.players.filter((p) => p.id !== c?.id));
   }
@@ -319,7 +324,7 @@ export default function Setup() {
     if (cup && fx) m.cup = { id: cup.id, fixtureId: fx.id };
     if (series) m.series = { id: series.id };
     saveTeams(pair, c);
-    setTossOpen(false);
+    closeToss();
     setPending(m);
   }
   function beginChase() {
@@ -439,22 +444,36 @@ export default function Setup() {
       </div>
 
       {tossOpen && (
-        <Sheet title="Toss" onClose={() => { if (!flipping) { setTossOpen(false); setToss(null); } }}>
-          <div className="text-center">
-            <div className={cx("mx-auto my-2 grid h-28 w-28 place-items-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#ffd2b0,#ff8a3d_55%,#c25a1c)] text-lg font-extrabold text-fg shadow-[0_10px_30px_-8px_rgba(255,138,61,.6)]", flipping && "coin-flip")}>
-              {flipping ? "" : toss?.face ?? "TOSS"}
+        <Sheet title={skipToss ? "Who bats first?" : "Toss"} onClose={closeToss}>
+          {skipToss ? (
+            <div className="grid gap-2">
+              <p className="mb-1 text-sm text-fg/70">No toss today. Pick the side that bats first.</p>
+              {([0, 1] as Side[]).map((sd) => (
+                <PrimaryButton key={sd} tone={sd === 0 ? undefined : "navy"} onClick={() => begin(noToss(sd))}>{teamName(sd)} bat first</PrimaryButton>
+              ))}
+              <button onClick={() => setSkipToss(false)} className="press min-h-12 w-full rounded-2xl font-semibold text-mute">Back to the toss</button>
             </div>
-            {toss ? (
-              <>
-                <p className="mb-3 mt-3 text-lg font-bold text-fg">{(toss.winner === 0 ? a : b) || "Team"} won the toss</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <PrimaryButton onClick={() => begin({ winner: toss.winner, choice: "bat" })}>Bat first</PrimaryButton>
-                  <PrimaryButton tone="navy" onClick={() => begin({ winner: toss.winner, choice: "bowl" })}>Bowl first</PrimaryButton>
-                </div>
-              </>
-            ) : <div className="mt-4"><PrimaryButton disabled={flipping} onClick={flip}>Flip the coin</PrimaryButton></div>}
-            <button onClick={() => begin(null)} className="press mt-2 min-h-12 w-full rounded-2xl font-semibold text-mute">Skip toss, {a || "Team A"} bats first</button>
-          </div>
+          ) : (
+            <div>
+              <div className={cx("mx-auto my-2 grid h-28 w-28 place-items-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#ffd2b0,#ff8a3d_55%,#c25a1c)] text-lg font-extrabold text-fg shadow-[0_10px_30px_-8px_rgba(255,138,61,.6)]", flipping && "coin-flip")}>
+                {flipping ? "" : face ?? "TOSS"}
+              </div>
+              <p className="mb-2 mt-3 text-sm font-semibold text-fg">Who won the toss?</p>
+              <Segmented<Side> value={tossWinner ?? (-1 as Side)} set={(v) => { if (!flipping) { setTossWinner(v); setFace(null); } }}
+                items={([0, 1] as Side[]).map((sd) => ({ v: sd, label: teamName(sd) }))} />
+              {tossWinner !== null && !flipping ? (
+                <>
+                  <p className="mb-2 mt-4 text-sm font-semibold text-fg">{teamName(tossWinner)} chose to</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <PrimaryButton onClick={() => begin(tossWon(tossWinner, "bat"))}>Bat first</PrimaryButton>
+                    <PrimaryButton tone="navy" onClick={() => begin(tossWon(tossWinner, "bowl"))}>Bowl first</PrimaryButton>
+                  </div>
+                </>
+              ) : <p className="mt-3 text-sm text-mute">Tossed a real coin? Tap who won. No coin? Flip one here.</p>}
+              <button disabled={flipping} onClick={flip} className="press mt-4 min-h-12 w-full rounded-2xl border border-line font-semibold text-fg">{flipping ? "Flipping..." : "Flip a coin for us"}</button>
+              <button disabled={flipping} onClick={() => setSkipToss(true)} className="press mt-1 min-h-12 w-full rounded-2xl font-semibold text-mute">Skip toss, pick who bats</button>
+            </div>
+          )}
         </Sheet>
       )}
       {picking && <PickPlayers names={[...new Set([...na, ...nb, ...pool])]} chosen={[...na, ...nb]} onClose={() => setPicking(false)}

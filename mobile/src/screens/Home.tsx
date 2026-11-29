@@ -3,9 +3,9 @@ import { Animated, BackHandler, Linking, PanResponder, Platform, TextInput, View
 import { useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BookOpen, ChevronRight, CircleHelp, CloudUpload, Plus, Radio, Wallet, X } from "lucide-react-native";
+import { BookOpen, ChevronRight, CircleHelp, CloudUpload, Plus, Radio, Wallet, X } from "@/ui/icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { matchTotals } from "@shared/stats";
+import { matchTotals, realMatches } from "@shared/stats";
 import * as E from "@shared/engine/engine";
 import type { Match } from "@shared/engine/types";
 import { seriesScore } from "@shared/engine/series";
@@ -46,7 +46,10 @@ export function MatchCard({ m, onLongPress }: { m: Match; onLongPress?: () => vo
       <Card style={tw`py-3`}>
         <View style={tw`mb-1.5 flex-row items-center justify-between`}>
           <Num style={[lbl, tw`font-medium`]} numberOfLines={1}>{meta}</Num>
-          {live ? <LivePill /> : <Txt style={tw`text-[11px] font-semibold text-mute`}>Result</Txt>}
+          <View style={tw`flex-row items-center gap-2`}>
+            {m.demo && <View style={tw`rounded-full border border-line px-2 py-0.5`}><Txt style={tw`text-[11px] font-semibold text-mute`}>Demo</Txt></View>}
+            {live ? <LivePill /> : <Txt style={tw`text-[11px] font-semibold text-mute`}>Result</Txt>}
+          </View>
         </View>
         {([0, 1] as const).map((s) => {
           const strong = batting === s || res?.winner === s, sc = score(s);
@@ -136,7 +139,7 @@ export default function Home() {
   const live = matches.filter((m) => m.status === "live" || m.status === "break");
   const done = matches.filter((m) => m.status === "done").slice(0, 3);
   const sums = matchTotals(matches);
-  const stats: [string, number][] = [["Matches", matches.length], ["Runs", sums.runs], ["Sixes", sums.sixes], ["Wickets", sums.wickets]];
+  const stats: [string, number][] = [["Matches", realMatches(matches).length], ["Runs", sums.runs], ["Sixes", sums.sixes], ["Wickets", sums.wickets]];
   const submit = () => { if (code.length === 6) { setAsk(false); watchMatch(code); } };
   const now = new Date();
   const weekday = now.toLocaleDateString("en-IN", { weekday: "long" });

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 import { View } from "react-native";
 import Svg, { Circle, ClipPath, Defs, G, Path, Text } from "react-native-svg";
 import { playerArt, playerJersey, SMALL_AVATAR, teamArt, teamJersey, type Shape } from "@shared/avatars";
@@ -17,7 +17,7 @@ function ShapeEl({ s }: { s: Shape }) {
 }
 
 /** Name-seeded jersey (player back or team front); hidden from screen readers, the name is printed beside it. */
-export function AvatarSvg({ name, kind = "player", size = 44 }: { name: string; kind?: "player" | "team"; size?: number }) {
+export const AvatarSvg = memo(function AvatarSvg({ name, kind = "player", size = 44 }: { name: string; kind?: "player" | "team"; size?: number }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const small = size < SMALL_AVATAR;
   const art = kind === "team" ? teamArt(teamJersey(name), small) : playerArt(playerJersey(name), small);
@@ -34,4 +34,4 @@ export function AvatarSvg({ name, kind = "player", size = 44 }: { name: string; 
       </Svg>
     </View>
   );
-}
+});

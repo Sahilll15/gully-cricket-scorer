@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowRight, ArrowUp, Check, ChevronDown, Minus, Pencil, Plus, Scale, Shuffle, Users, X, Zap, type LucideIcon } from "lucide-react-native";
+import { ArrowRight, ArrowUp, Check, ChevronDown, Minus, Pencil, Plus, Scale, Shuffle, Users, X, Zap, type LucideIcon } from "@/ui/icons";
 import * as E from "@shared/engine/engine";
 import type { Match, Player, Rules, Side, Team } from "@shared/engine/types";
 import { playerPool } from "@shared/stats";
@@ -18,7 +18,8 @@ import { track } from "@/lib/track";
 import { EV } from "@shared/events";
 import { flag, matchStartParams, presetIdOf } from "@shared/matchEvents";
 import { GlossaryLink } from "@/ui/guide";
-import { C, Badge, ButtonRow, Card, Header, Num, Page, Press, PrimaryButton, SectionTitle, Segmented, Sheet, Txt, tw } from "@/ui/ui";
+import { flipCoin, noToss, tossWon } from "@shared/toss";
+import { C, Badge, ButtonRow, Card, GhostButton, Header, Num, Page, Press, PrimaryButton, SectionTitle, Segmented, Sheet, Txt, tw } from "@/ui/ui";
 import { OpenersSheet, SoloTurnSheet } from "./sheets";
 import { ChaseCard, FairStrip, Field, FrenchFirst, OversCard, PairsCard, PairsStartSheet, PresetRow, RulesCardView, RulesEditor } from "./setupParts";
 
@@ -56,7 +57,7 @@ function TeamCard({ label, name, setName, names, setNames, size, setSize, locked
         <TextInput value={name} onChangeText={setName} placeholder={label} maxLength={18} editable={!fixedName} accessibilityLabel={`${label} name`}
           placeholderTextColor={C.mute} selectionColor={C.sun} onFocus={() => setNameFocus(true)} onBlur={() => setNameFocus(false)}
           style={[tw`min-h-12 flex-1 rounded-2xl bg-cream pl-4 pr-10 text-[18px] text-fg border ${nameFocus ? "border-sun" : "border-line"}`,
-            { fontFamily: "Inter_600SemiBold" }]} />
+            { fontFamily: "Poppins_600SemiBold" }]} />
         {!fixedName && (
           <View pointerEvents="none" style={tw`absolute right-3.5`} accessibilityElementsHidden importantForAccessibility="no">
             <Pencil size={16} color={C.mute} strokeWidth={2.2} />
@@ -297,6 +298,14 @@ function Coin({ flipping, face }: { flipping: boolean; face: string }) {
 const sameList = (x: string[], y: string[]) => x.length === y.length && x.every((n, i) => n.toLowerCase() === y[i].toLowerCase());
 
 /** Named players plus the "Player n" placeholders the team will be padded with, in batting order. */
+/** One plain line under the mode switch, so Pairs and French make sense where they're picked. */
+const MODE_HINT: Record<Mode, string> = {
+  teams: "Two teams, normal cricket.",
+  pairs: "Batters go in twos for a few overs each. Getting out costs runs, not your turn.",
+  solo: "No teams. Everyone bats on their own and the most runs wins.",
+  french: "No teams, no overs. Out only if caught or the ball hits your legs. Most runs wins.",
+};
+
 const padded = (names: string[], size: number) => [...names, ...Array.from({ length: Math.max(0, size - names.length) }, (_, i) => `Player ${names.length + i + 1}`)];
 
 interface Fair { pool: string[]; common: string | null; seed: number; split: FairSplit }
@@ -337,7 +346,9 @@ export default function Setup() {
     setSoloNames([]); setFrenchFirst(null); setProt([]); setFair(null); setChaseOn(false);
     useStore.setState({ lastSetup: null });
   };
-  const [toss, setToss] = useState<{ winner: Side; face: string } | null>(null);
+  const [tossWinner, setTossWinner] = useState<Side | null>(null);
+  const [face, setFace] = useState<string | null>(null);
+  const [skipToss, setSkipToss] = useState(false);
   const [flipping, setFlipping] = useState(false);
   const [pending, setPending] = useState<Match | null>(null);
   const [tossOpen, setTossOpen] = useState(false);
@@ -401,9 +412,10 @@ export default function Setup() {
     ? `${(chaseSide === 0 ? a : b) || "Team"} need ${targetRuns} to win. ${chaseSide === 0 ? b || "Team B" : a || "Team A"} lost ${down} wicket${down === 1 ? "" : "s"}.` : null;
 
   function flip() {
-    setFlipping(true); setToss(null);
-    setTimeout(() => { setToss({ winner: Math.random() < 0.5 ? 0 : 1, face: Math.random() < 0.5 ? "HEADS" : "TAILS" }); setFlipping(false); }, 1300);
+    setFlipping(true); setTossWinner(null); setFace(null);
+    setTimeout(() => { const c = flipCoin(); setTossWinner(c.winner); setFace(c.face); setFlipping(false); }, 1300);
   }
+  const closeToss = () => { if (!flipping) { setTossOpen(false); setTossWinner(null); setFace(null); setSkipToss(false); } };
   function saveTeams(pair: Team[], c: Player | null) {
     for (const t of pair) if (!/^team [ab]$/i.test(t.name)) saveTeam(t.name, t.players.filter((p) => p.id !== c?.id));
   }
@@ -414,7 +426,7 @@ export default function Setup() {
     if (cup && fx) m.cup = { id: cup.id, fixtureId: fx.id };
     if (series) m.series = { id: series.id };
     saveTeams(pair, c);
-    setTossOpen(false);
+    closeToss();
     setPending(m);
   }
   function beginChase() {
@@ -452,6 +464,7 @@ export default function Setup() {
   }
 
   const on = ruleSummary(rules, mode, test, common);
+  const teamName = (sd: Side) => (sd === 0 ? a : b).trim() || (sd === 0 ? "Team A" : "Team B");
   const protNames = [...new Set([...na, ...nb, common.trim()].filter(Boolean))];
   const chaseReady = !chasing || targetRuns > 0;
   const PendingSheet = mode === "pairs" ? PairsStartSheet : OpenersSheet;
@@ -466,7 +479,7 @@ export default function Setup() {
               <View style={tw`h-10 w-10 rounded-full bg-sun-soft items-center justify-center`}><Zap size={18} color={C.sun} strokeWidth={2.2} /></View>
               <View style={tw`flex-1`}>
                 <Txt style={tw`text-[15px] font-semibold text-fg`}>Quick match</Txt>
-                <Txt style={tw`text-[12px] leading-4 text-mute`}>Team A vs Team B, Player 1, 2, 3... {lastSetup ? "Your last rules" : "Standard rules"}. Straight to the first ball.</Txt>
+                <Txt style={tw`text-[12px] leading-4 text-mute`}>Team A vs Team B, Player 1, 2, 3... {lastSetup ? "Your last rules" : "Standard rules"}. Straight to the first ball, rename players any time.</Txt>
               </View>
               <ArrowRight size={18} color={C.teal} strokeWidth={2} />
             </Press>
@@ -484,8 +497,15 @@ export default function Setup() {
             </View>
           )}
           {!cup && !series && <PresetRow rules={rules} mode={mode} test={test} onPick={pick} />}
-          {!cup && !series && <Segmented<Mode> value={mode} set={(v) => setRules(withMode(rules, v, v === "teams" && test))}
-            items={[{ v: "teams", label: "Teams" }, { v: "pairs", label: "Pairs" }, { v: "solo", label: "Solo" }, { v: "french", label: "French" }]} />}
+          {!cup && !series && <>
+            <Segmented<Mode> value={mode} set={(v) => setRules(withMode(rules, v, v === "teams" && test))}
+              items={[{ v: "teams", label: "Teams" }, { v: "pairs", label: "Pairs" }, { v: "solo", label: "Solo" }, { v: "french", label: "French" }]} />
+            <Txt accessibilityLiveRegion="polite" style={tw`-mt-1 px-1 text-[13px] leading-5 text-mute`}>{MODE_HINT[mode]}</Txt>
+          </>}
+          {!cup && mode === "teams" && <Segmented value={test ? "test" : "limited"} set={(v) => setRules(withMode(rules, "teams", v === "test"))}
+            items={[{ v: "limited", label: "Limited overs" }, { v: "test", label: "Test match" }]} />}
+          <OversCard key={`${mode}-${test}`} rules={rules} setRules={setRules} mode={mode} test={test}
+            pairsCount={Math.max(1, Math.ceil((Math.max(sa, sb) + (common.trim() ? 1 : 0)) / 2))} />
           {solo ? (
             <SoloPlayers names={soloNames} setNames={setSoloNames} known={known} />
           ) : <>
@@ -512,11 +532,6 @@ export default function Setup() {
           </>}
           </>}
 
-          {!cup && mode === "teams" && <View style={tw`mt-2`}><Segmented value={test ? "test" : "limited"} set={(v) => setRules(withMode(rules, "teams", v === "test"))}
-            items={[{ v: "limited", label: "Limited overs" }, { v: "test", label: "Test match" }]} /></View>}
-
-          <OversCard key={`${mode}-${test}`} rules={rules} setRules={setRules} mode={mode} test={test}
-            pairsCount={Math.max(1, Math.ceil((Math.max(sa, sb) + (common.trim() ? 1 : 0)) / 2))} />
 
           <View>
             <SectionTitle action={<GlossaryLink />}>Gully rules</SectionTitle>
@@ -565,29 +580,45 @@ export default function Setup() {
       </View>
 
       {tossOpen && (
-        <Sheet title="Toss" onClose={() => { if (!flipping) { setTossOpen(false); setToss(null); } }}>
-          <View style={tw`items-center`}>
-            <View style={tw`w-full items-center pt-10 pb-6`}>
-              {/* Not Glow: its overflow clip would cut the coin off mid-flip. */}
-              <LinearGradient pointerEvents="none" colors={["rgba(255,138,61,0.10)", "rgba(255,138,61,0)"]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
-                style={[StyleSheet.absoluteFill, { borderRadius: 24 }]} />
-              <Coin flipping={flipping} face={flipping ? "" : toss?.face ?? "TOSS"} />
-              {toss ? (
-                <Txt style={tw`mt-5 px-4 text-center text-[20px] font-semibold text-fg`}>{(toss.winner === 0 ? a : b) || "Team"} won the toss</Txt>
-              ) : null}
+        <Sheet title={skipToss ? "Who bats first?" : "Toss"} onClose={closeToss}>
+          {skipToss ? (
+            <View style={tw`gap-2`}>
+              <Txt style={tw`mb-1 text-[14px] text-teal`}>No toss today. Pick the side that bats first.</Txt>
+              {([0, 1] as Side[]).map((sd) => (
+                <PrimaryButton key={sd} tone={sd === 0 ? "sun" : "navy"} onPress={() => begin(noToss(sd))}>{`${teamName(sd)} bat first`}</PrimaryButton>
+              ))}
+              <Press onPress={() => setSkipToss(false)} style={tw`min-h-11 w-full items-center justify-center rounded-2xl px-4`}>
+                <Txt style={tw`text-[14px] font-medium text-mute`}>Back to the toss</Txt>
+              </Press>
             </View>
-            {toss ? (
-              <View style={tw`mt-4 w-full`}>
-                <ButtonRow labels={["Bat first", "Bowl first"]} size={16}>
-                  <PrimaryButton onPress={() => begin({ winner: toss.winner, choice: "bat" })}>Bat first</PrimaryButton>
-                  <PrimaryButton tone="navy" onPress={() => begin({ winner: toss.winner, choice: "bowl" })}>Bowl first</PrimaryButton>
-                </ButtonRow>
+          ) : (
+            <View>
+              <View style={tw`w-full items-center pt-6 pb-2`}>
+                {/* Not Glow: its overflow clip would cut the coin off mid-flip. */}
+                <LinearGradient pointerEvents="none" colors={["rgba(255,138,61,0.10)", "rgba(255,138,61,0)"]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+                  style={[StyleSheet.absoluteFill, { borderRadius: 24 }]} />
+                <Coin flipping={flipping} face={flipping ? "" : face ?? "TOSS"} />
               </View>
-            ) : <View style={tw`mt-4 w-full`}><PrimaryButton disabled={flipping} onPress={flip}>Flip the coin</PrimaryButton></View>}
-            <Press onPress={() => begin(null)} style={tw`mt-1 min-h-11 w-full items-center justify-center rounded-2xl px-4`}>
-              <Txt style={tw`text-[14px] font-medium text-mute`}>Skip toss, {a || "Team A"} bats first</Txt>
-            </Press>
-          </View>
+              <Txt style={tw`mt-3 mb-2 text-[14px] font-semibold text-fg`}>Who won the toss?</Txt>
+              <Segmented<Side> value={tossWinner ?? (-1 as Side)} set={(v) => { if (!flipping) { setTossWinner(v); setFace(null); } }}
+                items={([0, 1] as Side[]).map((sd) => ({ v: sd, label: teamName(sd) }))} />
+              {tossWinner !== null && !flipping ? (
+                <>
+                  <Txt style={tw`mt-4 mb-2 text-[14px] font-semibold text-fg`}>{`${teamName(tossWinner)} chose to`}</Txt>
+                  <ButtonRow labels={["Bat first", "Bowl first"]} size={16}>
+                    <PrimaryButton onPress={() => begin(tossWon(tossWinner, "bat"))}>Bat first</PrimaryButton>
+                    <PrimaryButton tone="navy" onPress={() => begin(tossWon(tossWinner, "bowl"))}>Bowl first</PrimaryButton>
+                  </ButtonRow>
+                </>
+              ) : (
+                <Txt style={tw`mt-3 text-[13px] text-mute`}>Tossed a real coin? Tap who won. No coin? Flip one here.</Txt>
+              )}
+              <View style={tw`mt-4`}><GhostButton disabled={flipping} onPress={flip}>{flipping ? "Flipping..." : "Flip a coin for us"}</GhostButton></View>
+              <Press onPress={() => setSkipToss(true)} disabled={flipping} style={tw`mt-1 min-h-11 w-full items-center justify-center rounded-2xl px-4`}>
+                <Txt style={tw`text-[14px] font-medium text-mute`}>Skip toss, pick who bats</Txt>
+              </Press>
+            </View>
+          )}
         </Sheet>
       )}
       {picking && <PickPlayers names={[...new Set([...na, ...nb, ...pool])]} chosen={[...na, ...nb]} onClose={() => setPicking(false)}

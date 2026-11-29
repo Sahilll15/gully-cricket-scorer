@@ -10,7 +10,7 @@ import { track } from "@/lib/track";
 import { copyText, sendText } from "@/lib/share";
 import { setWeekly, weeklyOn } from "@/lib/weekly";
 import { WEB_BASE } from "@/lib/env";
-import { ChevronRight, Copy, Send, X } from "lucide-react-native";
+import { ChevronRight, Copy, Send, X } from "@/ui/icons";
 import { C, Card, ConfirmSheet, Press, PrimaryButton, SectionTitle, Sheet, Toggle, tw, Txt } from "@/ui/ui";
 import { TextField } from "./Teams";
 

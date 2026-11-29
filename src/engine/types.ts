@@ -116,7 +116,8 @@ export interface Match {
   // always batted by side 0. Code that reads teams keeps working and no side ever wins.
   teams: [Team, Team];
   rules: Rules;
-  toss: { winner: Side; choice: "bat" | "bowl" } | null;
+  // skipped: no coin was tossed, the scorer just picked who bats, so screens don't claim a toss winner.
+  toss: { winner: Side; choice: "bat" | "bowl"; skipped?: true } | null;
   innings: Innings[];
   status: Status;
   cup?: { id: string; fixtureId: string };
@@ -134,6 +135,7 @@ export interface Match {
   changes?: Change[];   // corrections of earlier balls
   left?: string[];   // players who went home: they can't bat or bowl again
   prevId?: string;   // the match this one is a rematch of
+  demo?: true;   // the practice match from Home: kept out of stats, records and name suggestions
 }
 
 export interface BallInput {

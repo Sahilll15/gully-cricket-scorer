@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
+import { persist, type PersistStorage } from "zustand/middleware";
+import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as E from "@shared/engine/engine";
 import type { BallInput, Ev, Match, Player, Rules } from "@shared/engine/types";
@@ -17,6 +18,7 @@ import type { MergeUndo } from "@shared/merge";
 import { track } from "./track";
 import { EV } from "@shared/events";
 import { matchEvents } from "@shared/matchEvents";
+import { undoText } from "@shared/liveMoments";
 import { navigate } from "./nav";
 
 /** What the last match was set up with, so the next one starts filled in. */
@@ -32,6 +34,7 @@ interface Store extends KittyActions, ExtraActions {
   screen: Screen;
   viewId: string | null;     // match being shown
   redo: Ev[];
+  undoNote: { text: string; key: number } | null;   // what the last Undo took back, for the strip on Live
   go: (screen: Screen, viewId?: string | null) => void;
   add: (m: Match) => void;
   put: (m: Match) => void;
@@ -76,16 +79,34 @@ interface Store extends KittyActions, ExtraActions {
   lastMerge: MergeUndo | null;   // kept so the last player merge can be undone
 }
 
+// persist saves the whole store on every set; batch writes so a tap never waits on stringifying every match.
+function batchedStorage<S>(): PersistStorage<S> {
+  let pending: { name: string; value: unknown } | null = null, timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    clearTimeout(timer); timer = undefined;
+    if (!pending) return;
+    const { name, value } = pending;
+    pending = null;
+    void AsyncStorage.setItem(name, JSON.stringify(value)).catch(() => {});
+  };
+  AppState.addEventListener("change", (s) => { if (s !== "active") flush(); });
+  return {
+    getItem: async (name) => { const v = await AsyncStorage.getItem(name); return v === null ? null : JSON.parse(v); },
+    setItem: (name, value) => { pending = { name, value }; timer ??= setTimeout(flush, 400); },
+    removeItem: (name) => { pending = null; clearTimeout(timer); timer = undefined; return AsyncStorage.removeItem(name); },
+  };
+}
+
 /** screen mirrors the top route; nav.ts moves the real stack. */
 export const useStore = create<Store>()(
   persist(
     (set, get) => {
-      const put = (m: Match) => set({ matches: get().matches.map((x) => (x.id === m.id ? stamp(m, x) : x)) });
+      const put = (m: Match, also: Partial<Store> = {}) => set({ matches: get().matches.map((x) => (x.id === m.id ? stamp(m, x) : x)), ...also });
       const find = (id: string) => get().matches.find((m) => m.id === id)!;
       // Local changes only: adopt (remote copies) and undo/redo skip this, so nothing is counted twice.
-      const putTracked = (m: Match) => {
+      const putTracked = (m: Match, also?: Partial<Store>) => {
         const prev = get().matches.find((x) => x.id === m.id);
-        put(m);
+        put(m, also);
         if (prev) for (const [name, params] of matchEvents(prev, m)) track(name, params);
       };
       return {
@@ -93,6 +114,7 @@ export const useStore = create<Store>()(
         screen: "home",
         viewId: null,
         redo: [],
+        undoNote: null,
         go: (screen, viewId) => {
           set({ viewId: viewId === undefined ? get().viewId : viewId });
           navigate(screen);
@@ -161,24 +183,22 @@ export const useStore = create<Store>()(
         lastMerge: null,
         ...extraActions(get, (p) => set(p)),
         playFixture: (cupId, fixtureId) => { set({ fixture: { cupId, fixtureId }, seriesPlay: null }); navigate("setup"); },
-        ball: (id, input) => { putTracked(E.addBall(find(id), input)); set({ redo: [] }); },
+        ball: (id, input) => putTracked(E.addBall(find(id), input), { redo: [] }),
         undo: (id) => {
           track(EV.undo);
-          const { match, popped } = E.undo(find(id));
-          put(match);
-          if (popped) set({ redo: [...get().redo, popped] });
+          const before = find(id), { match, popped } = E.undo(before);
+          put(match, { ...(popped && { redo: [...get().redo, popped] }), undoNote: { text: undoText(before, match, popped), key: Date.now() } });
         },
         redoBall: (id) => {
           const stack = [...get().redo], ev = stack.pop();
           if (!ev) return;
           track(EV.redo);
-          put(E.redo(find(id), ev));
-          set({ redo: stack });
+          put(E.redo(find(id), ev), { redo: stack, undoNote: null });
         },
       };
     },
     {
-      name: "gully-scorer", version: STORE_VERSION, storage: createJSONStorage(() => AsyncStorage),
+      name: "gully-scorer", version: STORE_VERSION, storage: batchedStorage(),
       partialize: (s) => ({ matches: s.matches, screen: s.screen === "watch" || s.screen === "join" ? "home" : s.screen, viewId: s.viewId, teams: s.teams, cups: s.cups, cupId: s.cupId, player: s.player, lastSetup: s.lastSetup,
         series: s.series, seriesId: s.seriesId, seriesPlay: s.seriesPlay, infos: s.infos, fmt: s.fmt, cupsTab: s.cupsTab, groups: s.groups, me: s.me, kitty: s.kitty, nextGame: s.nextGame, lastMerge: s.lastMerge }),
       migrate: (old) => migrate(old) as never,
@@ -186,7 +206,4 @@ export const useStore = create<Store>()(
   ),
 );
 
-export const useMatch = () => {
-  const { matches, viewId } = useStore();
-  return matches.find((m) => m.id === viewId) ?? null;
-};
+export const useMatch = () => useStore((s) => s.matches.find((m) => m.id === s.viewId) ?? null);

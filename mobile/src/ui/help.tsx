@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Linking, Platform, View } from "react-native";
 import Constants from "expo-constants";
 import * as Clipboard from "expo-clipboard";
-import { ChevronDown, ChevronUp, Mail, PlayCircle } from "lucide-react-native";
+import { ChevronDown, ChevronUp, Mail, PlayCircle } from "@/ui/icons";
 import { FEEDBACK_EMAIL, feedbackMailto, HELP_FAQ } from "@shared/nudges";
 import { showIntro } from "./Onboarding";
 import { ButtonRow, C, Press, Sheet, Txt, tw } from "./ui";
