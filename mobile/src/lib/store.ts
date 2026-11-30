@@ -77,6 +77,8 @@ interface Store extends KittyActions, ExtraActions {
   groups: PlayerGroup[];
   nextGame: NextGame | null;
   lastMerge: MergeUndo | null;   // kept so the last player merge can be undone
+  backupAsked: number;   // last backup ask answered "Not now": 0, 3 or 10
+  reviewAsked: number;   // last Play review chance spent: 0, 3 or 8
 }
 
 // persist saves the whole store on every set; batch writes so a tap never waits on stringifying every match.
@@ -181,6 +183,8 @@ export const useStore = create<Store>()(
         groups: [],
         nextGame: null,
         lastMerge: null,
+        backupAsked: 0,
+        reviewAsked: 0,
         ...extraActions(get, (p) => set(p)),
         playFixture: (cupId, fixtureId) => { set({ fixture: { cupId, fixtureId }, seriesPlay: null }); navigate("setup"); },
         ball: (id, input) => putTracked(E.addBall(find(id), input), { redo: [] }),
@@ -200,7 +204,8 @@ export const useStore = create<Store>()(
     {
       name: "gully-scorer", version: STORE_VERSION, storage: batchedStorage(),
       partialize: (s) => ({ matches: s.matches, screen: s.screen === "watch" || s.screen === "join" ? "home" : s.screen, viewId: s.viewId, teams: s.teams, cups: s.cups, cupId: s.cupId, player: s.player, lastSetup: s.lastSetup,
-        series: s.series, seriesId: s.seriesId, seriesPlay: s.seriesPlay, infos: s.infos, fmt: s.fmt, cupsTab: s.cupsTab, groups: s.groups, me: s.me, kitty: s.kitty, nextGame: s.nextGame, lastMerge: s.lastMerge }),
+        series: s.series, seriesId: s.seriesId, seriesPlay: s.seriesPlay, infos: s.infos, fmt: s.fmt, cupsTab: s.cupsTab, groups: s.groups, me: s.me, kitty: s.kitty, nextGame: s.nextGame, lastMerge: s.lastMerge,
+        backupAsked: s.backupAsked, reviewAsked: s.reviewAsked }),
       migrate: (old) => migrate(old) as never,
     },
   ),

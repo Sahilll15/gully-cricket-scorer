@@ -12,7 +12,7 @@ module.exports = ({ config }) => ({
   plugins: [
     ...config.plugins,
     ["react-native-google-mobile-ads", { androidAppId: ADMOB_APP_ID, delayAppMeasurementInit: true }],
-    ...(firebase ? ["@react-native-firebase/app"] : []),
+    ...(firebase ? ["@react-native-firebase/app", "@react-native-firebase/crashlytics"] : []),
     "./plugins/withReleaseSigning",
   ],
   extra: { ...config.extra, firebase },

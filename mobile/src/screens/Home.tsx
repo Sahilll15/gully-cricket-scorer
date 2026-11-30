@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, BackHandler, Linking, PanResponder, Platform, TextInput, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookOpen, ChevronRight, CircleHelp, CloudUpload, Plus, Radio, Wallet, X } from "@/ui/icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -18,11 +17,12 @@ import { EV } from "@shared/events";
 import { AdBanner } from "@/ui/AdBanner";
 import { TapeBall } from "@/ui/gully";
 import { HelpSheet } from "@/ui/help";
-import { accountsSupported, useAccount } from "@/lib/account";
-import { BACKUP_PROMO_TEXT, parseStamp, showBackupPromo } from "@shared/nudges";
+import { accountsSupported, googleSupported, signInWithGoogle, useAccount } from "@/lib/account";
+import { GoogleButton } from "@/ui/GoogleButton";
+import { BACKUP_ASK_BODY, backupAskDue, backupAskTitle, finishedReal } from "@shared/nudges";
 import { GettingStarted } from "@/ui/guide";
 import { demoMatch } from "@/lib/demo";
-import { Badge, C, Card, LivePill, Num, ConfirmSheet, Page, Press, PrimaryButton, SectionTitle, Sheet, Txt, tw } from "@/ui/ui";
+import { Badge, C, Card, GhostButton, LivePill, Num, ConfirmSheet, Page, Press, PrimaryButton, SectionTitle, Sheet, Txt, tw } from "@/ui/ui";
 import { AccountButton, AccountSheet } from "./accountUi";
 import { seriesNames, SeriesNext } from "./Series";
 import { NextGameCard } from "./nextGameUi";
@@ -92,24 +92,40 @@ function LiveRow({ m }: { m: Match }) {
   );
 }
 
-const PROMO_KEY = "gully-backup-promo-off";
-
-/** Nudges a signed-out phone with a few matches to sign in. Dismissing snoozes it for 14 days. */
+/** Asks a signed-out phone to back up, once after the 3rd finished match and once more after the 10th. "Not now" ends that ask. */
 function BackupPromo({ onSignIn }: { onSignIn: () => void }) {
   const signedIn = useAccount((s) => !!(s.phone || s.google));
-  const count = useStore((s) => s.matches.length);
-  const [off, setOff] = useState<number | null | undefined>(undefined);
-  useEffect(() => { void AsyncStorage.getItem(PROMO_KEY).then((v) => setOff(parseStamp(v))).catch(() => setOff(null)); }, []);
-  if (off === undefined || !showBackupPromo({ supported: accountsSupported, signedIn, matches: count, dismissedAt: off, now: Date.now() })) return null;
-  const dismiss = () => { const t = Date.now(); setOff(t); void AsyncStorage.setItem(PROMO_KEY, String(t)).catch(() => {}); };
+  const finished = useStore((s) => finishedReal(s.matches));
+  const asked = useStore((s) => s.backupAsked);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const due = backupAskDue({ supported: accountsSupported, signedIn, finished, asked });
+  useEffect(() => { if (due) track(EV.backup_ask, { at: due }); }, [due]);
+  if (!due) return null;
+  const google = async () => {
+    if (busy) return;
+    setBusy(true); setErr("");
+    const r = await signInWithGoogle();
+    setBusy(false);
+    if (r.ok) track(EV.sign_in, { method: "google" });
+    else if (r.error) setErr(r.error);
+  };
   return (
-    <View style={[tw`flex-row items-center gap-3 rounded-[20px] p-3.5`, { backgroundColor: C.sunSoft, borderWidth: 1, borderColor: "rgba(255,138,61,0.35)" }]}>
-      <CloudUpload size={20} color={C.sun} strokeWidth={2} />
-      <Txt style={tw`flex-1 text-[13px] leading-5 text-teal`}>{BACKUP_PROMO_TEXT}</Txt>
-      <Press onPress={onSignIn} accessibilityLabel="Sign in to back up your matches" style={tw`min-h-10 rounded-full bg-sun px-3.5 items-center justify-center`}>
-        <Txt style={tw`text-[13px] font-semibold text-ink`}>Sign in</Txt>
-      </Press>
-      <Press onPress={dismiss} accessibilityLabel="Hide for now" hitSlop={12} haptic={false}><X size={16} color={C.mute} strokeWidth={2.2} /></Press>
+    <View style={[tw`rounded-[20px] p-3.5`, { backgroundColor: C.sunSoft, borderWidth: 1, borderColor: "rgba(255,138,61,0.35)" }]}>
+      <View style={tw`flex-row items-center gap-3`}>
+        <CloudUpload size={20} color={C.sun} strokeWidth={2} />
+        <View style={tw`flex-1`}>
+          <Txt accessibilityRole="header" style={tw`text-[15px] font-semibold text-fg`}>{backupAskTitle(finished)}</Txt>
+          <Txt style={tw`mt-0.5 text-[13px] leading-5 text-teal`}>{BACKUP_ASK_BODY}</Txt>
+        </View>
+      </View>
+      {!!err && <Txt style={tw`mt-2 text-[13px] leading-5 text-out`}>{err}</Txt>}
+      <View style={tw`mt-3 gap-2`}>
+        {googleSupported
+          ? <GoogleButton busy={busy} onPress={() => void google()} />
+          : <PrimaryButton onPress={onSignIn}>Sign in to back up</PrimaryButton>}
+        <GhostButton disabled={busy} onPress={() => useStore.setState({ backupAsked: due })}>Not now</GhostButton>
+      </View>
     </View>
   );
 }

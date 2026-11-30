@@ -22,6 +22,7 @@ import { canRematch, rematchMatch, tallyText } from "@shared/afterMatch";
 import { SeriesAfterMatch } from "./Series";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
+import { askForReview } from "@/lib/review";
 
 const FRAMES = 260;
 const CONFETTI_MS = (FRAMES * 1000) / 60;
@@ -82,12 +83,12 @@ function WhatsApp({ size = 18, color }: { size?: number; color: string }) {
 }
 
 /** Icon and label laid out for the inside of a button. */
-function IconLabel({ icon: I, mark, children, tone = C.fg, strong }: { icon?: LucideIcon; mark?: ReactNode; children: string; tone?: string; strong?: boolean }) {
+function IconLabel({ icon: I, mark, children, tone = C.fg, strong, oneLine }: { icon?: LucideIcon; mark?: ReactNode; children: string; tone?: string; strong?: boolean; oneLine?: boolean }) {
   return (
-    <View style={tw`flex-row items-center justify-center gap-2`}>
+    <View style={[tw`flex-row items-center justify-center gap-2`, oneLine && { alignSelf: "stretch" }]}>
       {mark}
       {I && <I size={18} color={tone} strokeWidth={2} />}
-      <Txt numberOfLines={2} style={[tw`text-center ${strong ? "text-[16px] font-semibold" : "text-[14px] font-medium"}`, { color: tone, flexShrink: 1 }]}>{children}</Txt>
+      <Txt numberOfLines={oneLine ? 1 : 2} adjustsFontSizeToFit={oneLine} minimumFontScale={0.7} maxFontSizeMultiplier={oneLine ? 1.3 : 1.6} style={[tw`text-center ${strong ? "text-[16px] font-semibold" : "text-[14px] font-medium"}`, { color: tone, flexShrink: 1 }]}>{children}</Txt>
     </View>
   );
 }
@@ -106,7 +107,7 @@ function Rematch({ m }: { m: Match }) {
           <Txt style={tw`mt-1 text-center text-[15px] font-semibold text-fg`}>{tally}</Txt>
         </Card>
       )}
-      {rematchShown(m) && <PrimaryButton tone="navy" onPress={() => setNext(rematchMatch(m))}><IconLabel icon={RotateCcw}>{E.isSolo(m) ? "Rematch, same players and rules" : "Rematch, same teams and rules"}</IconLabel></PrimaryButton>}
+      {rematchShown(m) && <PrimaryButton tone="navy" onPress={() => setNext(rematchMatch(m))}><IconLabel icon={RotateCcw} oneLine>{E.isSolo(m) ? "Rematch, same players and rules" : "Rematch, same teams and rules"}</IconLabel></PrimaryButton>}
       {next && (E.isSolo(next) ? <SoloTurnSheet match={next} onClose={() => setNext(null)} onStart={start} />
         : <OpenersSheet match={next} onClose={() => setNext(null)} onStart={start} />)}
     </>
@@ -184,6 +185,17 @@ function scores(m: Match) {
 }
 
 const rematchShown = (m: Match) => canRematch(m) && canScore(m);
+
+/** Five seconds into a fresh result, hands over to the Play review rule. Leaving or undoing before then cancels it. */
+function ReviewAsk({ m }: { m: Match }) {
+  const ok = !m.demo && m.status === "done" && canScore(m);
+  useEffect(() => {
+    if (!ok) return;
+    const t = setTimeout(() => void askForReview(m.id), 5000);
+    return () => clearTimeout(t);
+  }, [ok, m.id]);
+  return null;
+}
 
 /** Right after a match ends, once the celebration is over: one tap to send the scorecard to the group chat. */
 function ShareAsk({ m, delay }: { m: Match; delay: number }) {
@@ -290,6 +302,7 @@ export default function Result() {
           {canSuper && canScore(m) && <PrimaryButton tone="navy" onPress={() => setSuperOver(true)}>Play a super over</PrimaryButton>}
           <DemoDone m={m} />
           <Rematch m={m} />
+          <ReviewAsk m={m} />
           <ShareAsk m={m} delay={winner ? CONFETTI_MS : 500} />
           <NamePlayers m={m} />
           {m.series && <SeriesAfterMatch m={m} />}
@@ -373,6 +386,7 @@ function SoloResult({ m }: { m: Match }) {
           <UndoLast m={m} />
           <DemoDone m={m} />
           <Rematch m={m} />
+          <ReviewAsk m={m} />
           <ShareAsk m={m} delay={winner ? CONFETTI_MS : 500} />
           <NamePlayers m={m} />
           {potm && <PotmCard name={potm.name} line={potm.line} />}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { View } from "react-native";
 import { endBody, endSeries, newSeries, rulesLabel, seriesMatches, seriesScore, seriesSub, type Series } from "@shared/engine/series";
 import type { Match, Rules } from "@shared/engine/types";
@@ -61,34 +61,30 @@ function ScoreBoard({ s, matches }: { s: Series; matches: Match[] }) {
   );
 }
 
-export function SeriesList() {
-  const { series, matches, go } = useStore();
-  return (<>
-    <PrimaryButton onPress={() => go("newseries")}>+ Create series</PrimaryButton>
-    {series.map((s) => {
-      const sc = seriesScore(s, matches), names = seriesNames(s);
-      return (
-        <Press key={s.id} onPress={() => { useStore.setState({ seriesId: s.id }); go("series"); }}>
-          <Card>
-            <View style={tw`flex-row items-center justify-between gap-2`}>
-              <Txt style={tw`flex-1 text-[17px] font-semibold`} numberOfLines={1}>{s.name}</Txt>
-              <Num style={tw`text-[18px] text-sun`}>{sc.a}-{sc.b}</Num>
-            </View>
-            <Txt style={tw`mt-1 text-[13px] text-mute`}>{names[0]} v {names[1]} · {seriesSub(s, sc)}</Txt>
-            <Txt style={tw`mt-1 text-[14px] text-teal`}>{sc.text(names)}</Txt>
-          </Card>
-        </Press>
-      );
-    })}
-    {!series.length && (
-      <Card style={tw`items-center py-6`}>
-        <View style={tw`h-14 w-14 rounded-full bg-sun-soft items-center justify-center`}><Repeat size={22} color={C.sun} strokeWidth={2} /></View>
-        <Txt style={tw`mt-3 font-semibold text-center`}>No series yet</Txt>
-        <Txt style={tw`text-sm text-mute text-center`}>Two teams, any number of matches. Most wins takes the series.</Txt>
+/** One series in the list. Memoized so a long list only redraws the rows whose series changed. */
+export const SeriesRow = memo(function SeriesRow({ s, matches, onOpen }: { s: Series; matches: Match[]; onOpen: (id: string) => void }) {
+  const sc = seriesScore(s, matches), names = seriesNames(s);
+  return (
+    <Press onPress={() => onOpen(s.id)}>
+      <Card>
+        <View style={tw`flex-row items-center justify-between gap-2`}>
+          <Txt style={tw`flex-1 text-[17px] font-semibold`} numberOfLines={1}>{s.name}</Txt>
+          <Num style={tw`text-[18px] text-sun`}>{sc.a}-{sc.b}</Num>
+        </View>
+        <Txt style={tw`mt-1 text-[13px] text-mute`}>{names[0]} v {names[1]} · {seriesSub(s, sc)}</Txt>
+        <Txt style={tw`mt-1 text-[14px] text-teal`}>{sc.text(names)}</Txt>
       </Card>
-    )}
-  </>);
-}
+    </Press>
+  );
+});
+
+export const SeriesEmpty = () => (
+  <Card style={tw`items-center py-6`}>
+    <View style={tw`h-14 w-14 rounded-full bg-sun-soft items-center justify-center`}><Repeat size={22} color={C.sun} strokeWidth={2} /></View>
+    <Txt style={tw`mt-3 font-semibold text-center`}>No series yet</Txt>
+    <Txt style={tw`text-sm text-mute text-center`}>Two teams, any number of matches. Most wins takes the series.</Txt>
+  </Card>
+);
 
 export function NewSeries() {
   const { teams, go, putSeries, saveTeam } = useStore();

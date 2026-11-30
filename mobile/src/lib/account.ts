@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { dropPractice } from "@shared/practice";
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { emptyKitty, mergeBackup, type KittyBackup } from "@shared/kitty";
@@ -27,7 +28,7 @@ interface Account { phone: string | null; google: GoogleWho | null; sync: Sync; 
 const signedOut: Account = { phone: null, google: null, sync: "idle", savedAt: null };
 export const useAccount = create<Account>(() => signedOut);
 
-const snapshot = (): KittyBackup => { const s = useStore.getState(); return { v: 1, matches: s.matches, teams: s.teams, cups: s.cups, series: s.series, infos: s.infos, groups: s.groups, kitty: s.kitty }; };
+const snapshot = (): KittyBackup => { const s = useStore.getState(); return { v: 1, matches: dropPractice(s.matches), teams: s.teams, cups: s.cups, series: s.series, infos: s.infos, groups: s.groups, kitty: s.kitty }; };
 
 async function pull(): Promise<KittyBackup | null> {
   const { data, error } = await db().from("gully_backups").select("data").maybeSingle();

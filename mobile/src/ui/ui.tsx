@@ -244,15 +244,15 @@ export function BallChip({ b, onPress, size = 36, label, hitSlop }: { b: Ball; o
 }
 
 /** Bottom sheet: slides up over a dim backdrop; tapping the backdrop or Android back closes it. */
-export function Sheet({ title, onClose, children, footer }: { title: string; onClose?: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Sheet({ title, onClose, children, footer, scroll = true }: { title: string; onClose?: () => void; children: ReactNode; footer?: ReactNode; scroll?: boolean }) {
   const insets = useSafeAreaInsets(), bottom = insets.bottom;
   const { height: win } = useWindowDimensions();
   const [kb, setKb] = useState(0);
-  const scroll = useRef<ScrollViewInstance>(null), content = useRef<ComponentRef<typeof View>>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null), content = useRef<ComponentRef<typeof View>>(null);
   // A Modal is its own window and is not resized by the keyboard, so lift the sheet by hand and scroll the focused field into view.
   const reveal = () => {
     const input = TextInput.State.currentlyFocusedInput?.();
-    if (input && content.current) input.measureLayout(content.current as never, (_x: number, y: number) => scroll.current?.scrollTo({ y: Math.max(0, y - 24), animated: true }), () => {});
+    if (input && content.current) input.measureLayout(content.current as never, (_x: number, y: number) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true }), () => {});
   };
   const revealRef = useRef(reveal);
   revealRef.current = reveal;
@@ -267,7 +267,17 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
       <View style={[tw`flex-1 justify-end`, { paddingBottom: kb }]}>
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.7)" }]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         <View style={[tw`rounded-t-[28px] border-t border-line`, { maxHeight: kb ? room : win * 0.88, backgroundColor: C.panel }]}>
-          <ScrollView ref={scroll} style={[tw`px-5`, { flexShrink: 1 }]} contentContainerStyle={{ paddingTop: 12, paddingBottom: footer ? 16 : kb ? 16 : Math.max(16, bottom + 8) }}
+          {!scroll ? (
+            // A virtualized list scrolls itself and must not sit inside a ScrollView.
+            <View style={[tw`px-5`, { flexShrink: 1, paddingTop: 12, paddingBottom: kb ? 16 : Math.max(16, bottom + 8) }]}>
+              <View style={tw`self-center mb-3 h-1.5 w-12 rounded-full bg-line`} />
+              <View style={tw`mb-4 flex-row items-center justify-between`}>
+                <Txt accessibilityRole="header" style={tw`flex-1 text-[19px] font-semibold`}>{title}</Txt>
+                {onClose && <IconButton icon={X} onPress={onClose} label="Close" size={40} />}
+              </View>
+              {children}
+            </View>
+          ) : <ScrollView ref={scrollRef} style={[tw`px-5`, { flexShrink: 1 }]} contentContainerStyle={{ paddingTop: 12, paddingBottom: footer ? 16 : kb ? 16 : Math.max(16, bottom + 8) }}
             keyboardShouldPersistTaps="handled" bounces={false} onTouchEnd={() => { if (kb) setTimeout(() => revealRef.current(), 200); }}>
             <View ref={content} collapsable={false}>
               <View style={tw`self-center mb-3 h-1.5 w-12 rounded-full bg-line`} />
@@ -279,7 +289,7 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
               </View>
               {children}
             </View>
-          </ScrollView>
+          </ScrollView>}
           {footer && <View style={[tw`border-t border-line px-5 pt-3`, { backgroundColor: "#0d0d12" }, { paddingBottom: kb ? 12 : Math.max(16, bottom + 8) }]}>{footer}</View>}
         </View>
       </View>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, ClipboardList, Heart, Mic, MicOff, MoreHorizontal, Radio, Redo2, Star, Timer, Undo2, type LucideIcon } from "@/ui/icons";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, ClipboardList, Heart, Lightbulb, Mic, MicOff, MoreHorizontal, Radio, Redo2, Star, Timer, Undo2, type LucideIcon } from "@/ui/icons";
 import * as E from "@shared/engine/engine";
 import type { Ball, BallInput, Extra, Match, Surface, WicketKind } from "@shared/engine/types";
 import * as K from "@shared/liveKit";
@@ -23,6 +23,10 @@ import { track } from "@/lib/track";
 import { EV } from "@shared/events";
 import { ballChipLabel, ballMilestones, scoreSpeech } from "@shared/liveMoments";
 import { tossLine } from "@shared/toss";
+import { ballSfx } from "@shared/sfx";
+import { PRACTICE_DONE_BODY, PRACTICE_DONE_TITLE, PRACTICE_START, PRACTICE_STEPS, PRACTICE_TEXT, practiceNext, practiceTarget, type PracticeAction, type PracticeStep } from "@shared/practice";
+import { useSfx } from "@/lib/sfx";
+import { endPractice } from "@/lib/demo";
 
 const HAIR = "#24242d";
 const OUT_BG = "#2b1311", OUT_LINE = "#4a1f1a";
@@ -62,7 +66,6 @@ export default function Live() {
   const [toast, setToast] = useState<Toast | null>(null);
   const [milestone, setMilestone] = useState<{ text: string; key: number } | null>(null);
   const [rename, setRename] = useState<string | null | false>(false);
-  const [panelH, setPanelH] = useState(0);
   const [outFlash, setOutFlash] = useState(0);
   const [fourPop, setFourPop] = useState(0);
   const [mic, setMic] = useState(false);
@@ -75,9 +78,30 @@ export default function Live() {
   micOn.current = mic;
   const prefs = useLivePrefs((s) => (m ? s.prefs[m.id] : undefined)) ?? NO_PREFS;
   const setPrefs = useLivePrefs((s) => s.setPrefs);
-  const { width, height } = useWindowDimensions();
+  const sound = useLivePrefs((s) => s.sound), setSound = useLivePrefs((s) => s.setSound);
+  const playSfx = useSfx(sound);
+  const { width, height, fontScale } = useWindowDimensions();
   const wide = width >= 360, keyH = height >= 780 ? 66 : 62;
   const insets = useSafeAreaInsets();
+  // How hard the top area is squeezed so it fits above the keypad: 0 roomy, 1 compact, 2 tight. Key sizes never change.
+  const baseFit = height < 700 ? 2 : height < 780 || (fontScale > 1.1 && height < 860) ? 1 : 0;
+  const [bump, setBump] = useState(0);
+  const viewH = useRef(0);
+  useEffect(() => { setBump(0); }, [width, height, fontScale]);
+  const fit = Math.min(2, baseFit + bump);
+
+  const practice = !!m?.practice;
+  const [pStep, setPStep] = useState<PracticeStep>(PRACTICE_START);
+  const [pDone, setPDone] = useState(false);
+  const practiceId = useRef<string | null>(null);
+  if (m?.practice) practiceId.current = m.id;
+  // The practice match is throwaway: it goes with the screen, however the screen was left.
+  useEffect(() => () => { const id = practiceId.current; if (id) useStore.getState().remove(id); }, []);
+  useEffect(() => {
+    if (pStep !== "done") return;
+    const t = setTimeout(() => setPDone(true), 900);
+    return () => clearTimeout(t);
+  }, [pStep]);
 
   // The ball that ends the match holds on a "Match over" card with Undo, so a wrong last tap is easy to take back.
   const doneNow = m?.status === "done";
@@ -125,8 +149,23 @@ export default function Live() {
   const mustTouch = E.mustRunMode(m.rules) === "touch" && !m.rules.noRunning && !french;
   const walls = K.wallKeys(m.rules);
 
+  // In practice only the tap the step asks for goes through; anything else is ignored.
+  function gate(a: PracticeAction): boolean {
+    if (!practice) return true;
+    const next = practiceNext(pStep, a);
+    if (!next) { buzz("warn"); AccessibilityInfo.announceForAccessibility(PRACTICE_TEXT[pStep].text); return false; }
+    if (next === "done") track(EV.practice_done);
+    setPStep(next);
+    return true;
+  }
+  const skipPractice = () => { track(EV.practice_skip, { step: PRACTICE_TEXT[pStep].n }); endPractice(false); };
+
   function show(input: BallInput, before?: Match, after?: Match) {
-    if (input.wicket || (before && after && K.ballWasOut(before, after))) { setOutFlash(Date.now()); buzz("warn"); }
+    const out = !!input.wicket || (!!before && !!after && K.ballWasOut(before, after));
+    // Voice scoring holds an old closure, so the switch and the mic are read live.
+    const sfx = ballSfx(input, out, { on: useLivePrefs.getState().sound, mic: micOn.current });
+    if (sfx) playSfx(sfx);
+    if (out) { setOutFlash(Date.now()); buzz("warn"); }
     else if (!input.extra && !input.wall && (input.runs === 4 || input.runs === 6)) { setFourPop(Date.now()); buzz("heavy"); }
     else buzz("tap");
   }
@@ -149,6 +188,7 @@ export default function Live() {
     retireCheck(before, after); afterBall(before, after, input);
   }
   function score(runs: number) {
+    if (!gate({ t: "run", runs })) return;
     const input: BallInput = {
       runs, ...(armed && { extra: armed }), ...(touched && { touched: true as const }), ...(missed && { missed: true as const }),
       ...(wall && { wall }), ...(ot > 0 && { overthrow: ot }),
@@ -157,6 +197,7 @@ export default function Live() {
     commit(input);
   }
   function confirmWicket(next: Match, input: BallInput) {
+    gate({ t: "wicket" });
     const full: BallInput = { ...input, ...(touched && { touched: true as const }), ...(missed && { missed: true as const }) };
     const after = E.addBall(next, full);
     put(after); useStore.setState({ redo: [] }); retireCheck(next, after);
@@ -204,7 +245,7 @@ export default function Live() {
   const chasing = !test && tgt !== null;
   const crr = E.runRate(st.runs, st.legal, bpo);
   const scoring = !locked && m.status === "live";
-  const showMic = voiceSupported && !locked;
+  const showMic = voiceSupported && !locked && !practice;
   const solo = E.isSolo(m), me = bat(inn.striker), upNext = solo ? E.nextBatter(m) : null;
   const canRain = !test && !solo && !E.isPairs(m) && m.status === "live" && m.innings.length === 2 && idx === 1 && !inn.superOver;
   const turnLeft = solo ? E.turnBallsLeft(m) : null, livesLeft = solo ? E.livesLeft(m) : 0;
@@ -229,34 +270,63 @@ export default function Live() {
   };
   const closeMore = (then: () => void) => () => { setMore(false); then(); };
 
+  const armedHint = armed === "wd" || armed === "nb" ? "tap runs taken, 0 if none" : wall ? "tap runs they ran too, 0 if none" : "tap runs they ran";
+  const padB = fit === 2 ? "mb-1.5" : "mb-2";
+  // One line always: the keys already show Wd, Wd+1 and so on, so the strip only names what is armed.
   const strip = anyArmed ? (
-    <View style={tw`mb-2 min-h-11 flex-row items-center gap-2 rounded-[18px] border border-sun bg-sun-soft py-1 pl-3.5 pr-1`}>
-      <Txt maxFontSizeMultiplier={1.2} style={tw`flex-1 text-[12px] font-medium leading-4 text-fg`}>{armedText}: {armed === "wd" || armed === "nb" ? "tap runs taken, 0 if none" : wall ? "tap runs they ran too, 0 if none" : "tap runs they ran"}</Txt>
-      <Press onPress={clearMods} style={tw`min-h-9 items-center justify-center rounded-full bg-panel px-3.5`}>
+    <View style={tw`${padB} min-h-11 flex-row items-center gap-1.5 rounded-[18px] border border-sun bg-sun-soft py-1 pl-3 pr-1`}>
+      <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.15} accessibilityLabel={`${armedText}: ${armedHint}`}
+        style={tw`flex-1 text-[12px] font-medium text-fg`}>{armedText}: tap the runs</Txt>
+      <Press onPress={() => { if (gate({ t: "cancel" })) clearMods(); }} style={tw`min-h-9 items-center justify-center rounded-full bg-panel px-3.5`}>
         <Txt maxFontSizeMultiplier={1.2} numberOfLines={1} style={tw`text-[13px] font-semibold text-teal`}>Cancel</Txt>
       </Press>
     </View>
   ) : null;
   // A small toggle instead of a full row: most odd-run balls do cross, so it only needs a tap when they didn't.
   const crossChip = oddRuns ? <Chip on={!!oddRuns.stay} onPress={() => put(E.setCrossed(m, !!oddRuns.stay))} a11y={oddRuns.stay ? "Batters didn't cross, tap if they crossed" : "Tap if batters didn't cross"}>Didn't cross</Chip> : null;
-  const otChip = <Chip on={ot > 0} onPress={() => setPanel("ot")}>{ot > 0 ? `Overthrow +${ot}` : "Overthrow"}</Chip>;
+  const otChip = <Chip on={ot > 0} onPress={() => { if (!practice) setPanel("ot"); }}>{ot > 0 ? `Overthrow +${ot}` : "Overthrow"}</Chip>;
+  const capT = fit ? 1.15 : 1.6, capN = fit ? 1.15 : 1.4;
+  const gapT = fit === 2 ? "mt-1.5" : fit ? "mt-2" : "mt-3";
+  const sideLines = fit === 2 && !chasing;
+  const pT = practice ? practiceTarget(pStep) : null;
+  const mark = (hit: boolean): "glow" | "dim" | undefined => (practice ? (hit ? "glow" : "dim") : undefined);
+  const toastBody = toast ? (
+    <View accessibilityLiveRegion="polite" style={[tw`w-full flex-row items-center gap-2 rounded-[18px] border border-line py-1.5 pl-3.5 pr-1.5`, { maxWidth: 480, minHeight: 48, backgroundColor: C.raised }]}>
+      {toast.redo ? <Undo2 size={16} color={C.sun} strokeWidth={2.2} /> : <ArrowLeftRight size={16} color={C.sun} strokeWidth={2.2} />}
+      <Press onPress={() => setToast(null)} haptic={false} hitSlop={0} accessibilityLabel={`${toast.text}. Tap to hide`} style={tw`min-h-9 flex-1 justify-center`}>
+        <Txt style={tw`text-[13px] font-medium leading-[18px] text-fg`} numberOfLines={2} maxFontSizeMultiplier={1.15}>{toast.text}</Txt>
+      </Press>
+      {toast.redo && redo.length > 0 && !practice && (
+        <Press onPress={() => { setToast(null); redoBall(m.id); }} accessibilityLabel="Redo, put it back" style={tw`min-h-10 flex-row items-center gap-1 rounded-full bg-panel px-3.5`}>
+          <Redo2 size={15} color={C.sun} strokeWidth={2.2} />
+          <Txt maxFontSizeMultiplier={1.3} style={tw`text-[13px] font-semibold text-sun`}>Redo</Txt>
+        </Press>
+      )}
+    </View>
+  ) : null;
   return (
     <View style={tw`flex-1 bg-cream`}>
       <Beams />
-      <ScrollView ref={topRef} style={tw`flex-1`} contentContainerStyle={{ flexGrow: 1, paddingBottom: scoring ? 14 : 24 + insets.bottom }} keyboardShouldPersistTaps="handled">
-        <View style={[tw`w-full self-center px-5`, { maxWidth: 480, paddingTop: Math.max(14, insets.top + 6) }]}>
+      <ScrollView ref={topRef} style={tw`flex-1`} contentContainerStyle={{ flexGrow: 1, paddingBottom: scoring ? (fit ? 6 : 14) : 24 + insets.bottom }} keyboardShouldPersistTaps="handled"
+        onLayout={(e) => { viewH.current = e.nativeEvent.layout.height; }}
+        onContentSizeChange={(_w, h) => {
+          if (!scoring || viewH.current <= 0 || h <= viewH.current + 2) return;
+          // Still too tall when fully squeezed, like with a tip showing: keep the "This over" dots in view, not the header.
+          if (fit < 2) setBump((b) => Math.min(2, b + 1)); else topRef.current?.scrollToEnd({ animated: false });
+        }}>
+        <View style={[tw`w-full self-center px-5`, { maxWidth: 480, paddingTop: fit ? insets.top + 4 : Math.max(14, insets.top + 6) }]}>
           <View style={tw`flex-row items-center justify-between gap-3`}>
-            <IconButton icon={ChevronLeft} onPress={() => go("home")} label="Back" size={38} />
+            <IconButton icon={ChevronLeft} onPress={() => (practice ? skipPractice() : go("home"))} label={practice ? "Skip practice" : "Back"} size={38} />
             <View style={tw`flex-1 items-center`}>
               {solo ? (
                 <Txt style={tw`text-[13px] text-teal`} numberOfLines={1}>{name(inn.striker)} {m.status === "live" ? "batting" : "· turn over"}</Txt>
               ) : (
-                <Txt style={tw`text-[13px] text-teal`} numberOfLines={1}>
+                <Txt maxFontSizeMultiplier={capT} style={tw`text-[13px] text-teal`} numberOfLines={1}>
                   {batTeam.name} {tgt !== null ? <>chasing <Num style={tw`text-[13px] text-teal`}>{tgt}</Num></> : "batting"}
                 </Txt>
               )}
               <View style={tw`mt-0.5 flex-row items-center gap-1.5`}>
-                <LivePill /><Txt style={tw`text-[11px] text-mute`}>· {solo
+                <LivePill /><Txt maxFontSizeMultiplier={capT} numberOfLines={1} style={tw`shrink text-[11px] text-mute`}>· {solo
                   ? french ? <>French cricket, turn <Num style={tw`text-[11px] text-mute`}>{idx + 1}</Num></>
                   : <>{rounds > 1 ? <>Round <Num style={tw`text-[11px] text-mute`}>{round}</Num> of <Num style={tw`text-[11px] text-mute`}>{rounds}</Num>, turn </> : "Turn "}<Num style={tw`text-[11px] text-mute`}>{idx + 1}</Num> of <Num style={tw`text-[11px] text-mute`}>{turns}</Num></>
                   : label}</Txt>
@@ -264,6 +334,18 @@ export default function Live() {
             </View>
             {showMic ? <MicButton on={mic} onPress={toggleMic} /> : <View style={{ width: 38 }} />}
           </View>
+          {practice && pStep !== "done" && (
+            <View style={[tw`mt-2 flex-row items-center gap-3 rounded-2xl py-2 pl-3 pr-2`, { backgroundColor: C.sunSoft, borderWidth: 1, borderColor: C.sun }]}>
+              <Lightbulb size={18} color={C.sun} strokeWidth={2.2} />
+              <View style={tw`flex-1`}>
+                <Txt maxFontSizeMultiplier={1.15} style={tw`text-[11px] font-medium text-sun`}>Practice · step {PRACTICE_TEXT[pStep].n} of {PRACTICE_STEPS}</Txt>
+                <Txt accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.15} style={tw`text-[14px] font-semibold leading-5 text-fg`}>{PRACTICE_TEXT[pStep].text}</Txt>
+              </View>
+              <Press onPress={skipPractice} accessibilityLabel="Skip practice" style={tw`min-h-10 items-center justify-center rounded-full bg-panel px-3.5`}>
+                <Txt maxFontSizeMultiplier={1.15} style={tw`text-[13px] font-semibold text-teal`}>Skip</Txt>
+              </Press>
+            </View>
+          )}
 
           {solo ? (
             <View style={tw`mt-5`}>
@@ -283,48 +365,50 @@ export default function Live() {
               )}
             </View>
           ) : <>
-          <View style={tw`mt-3 flex-row items-center gap-4`}>
+          <View style={tw`${gapT} flex-row items-center gap-4`}>
             {chasing && (
               <View accessible accessibilityLabel={`Need ${Math.max(0, need)} off ${left} ball${left === 1 ? "" : "s"}`}>
-                <ChaseRing done={st.runs / (tgt || 1)} size={wide ? 118 : 104}>
-                  <Num style={tw`text-[24px] font-bold`}>{Math.max(0, need)}</Num>
-                  <Txt style={LBL}>off <Num style={[LBL, { fontWeight: "500" }]}>{left}</Num></Txt>
+                <ChaseRing done={st.runs / (tgt || 1)} size={fit === 2 ? 84 : fit ? 96 : wide ? 118 : 104}>
+                  <Num maxFontSizeMultiplier={capN} style={tw`${fit === 2 ? "text-[20px]" : "text-[24px]"} font-bold`}>{Math.max(0, need)}</Num>
+                  <Txt maxFontSizeMultiplier={capT} style={LBL}>off <Num maxFontSizeMultiplier={capN} style={[LBL, { fontWeight: "500" }]}>{left}</Num></Txt>
                 </ChaseRing>
               </View>
             )}
-            <View style={tw`flex-1`}>
-              <ScoreRoll runs={st.runs} wickets={st.wickets} size={chasing ? 54 : wide ? 60 : 54} pop={fourPop} />
-              <Press disabled={inn.superOver || test || solo || m.status !== "live"} onPress={() => setOversOpen(true)} accessibilityLabel="Change the overs for this innings" haptic={false}>
-                <Num style={[tw`mt-1 text-[13px] text-teal`, { fontWeight: "500" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            <View style={sideLines ? tw`flex-1 flex-row items-center gap-3` : tw`flex-1`}>
+              <ScoreRoll runs={st.runs} wickets={st.wickets} size={fit === 2 ? 40 : fit ? 48 : chasing ? 54 : wide ? 60 : 54} pop={fourPop} />
+              <View style={sideLines ? tw`flex-1` : null}>
+              <Press disabled={inn.superOver || test || solo || m.status !== "live" || practice} onPress={() => setOversOpen(true)} accessibilityLabel="Change the overs for this innings" haptic={false}>
+                <Num maxFontSizeMultiplier={capN} style={[tw`${sideLines ? "" : "mt-1"} text-[13px] text-teal`, { fontWeight: "500" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   {K.oversLine(m, idx, st)}{inn.balls ? "" : " ov"}
                   {chasing ? ` · RRR ${left && need > 0 ? ((need * bpo) / left).toFixed(2) : "-"}` : !test ? ` · CRR ${crr.toFixed(2)}` : ""}
                 </Num>
               </Press>
               {chasing ? (
-                <Num style={[tw`mt-0.5 text-[12px] text-mute`, { fontWeight: "500" }]}>Target {tgt}{st.penalties ? ` · incl. ${st.penalties} pen` : ""}</Num>
+                <Num maxFontSizeMultiplier={capN} numberOfLines={1} style={[tw`mt-0.5 text-[12px] text-mute`, { fontWeight: "500" }]}>Target {tgt}{st.penalties ? ` · incl. ${st.penalties} pen` : ""}</Num>
               ) : test ? (
                 status ? <Txt style={tw`mt-0.5 text-[12px] font-medium text-sun`}>{status}<Txt style={tw`text-mute`}>{capText}</Txt></Txt>
                   : <Num style={[tw`mt-0.5 text-[12px] text-mute`, { fontWeight: "500" }]}>CRR {crr.toFixed(2)}{capText}</Num>
               ) : (
-                <Num style={[tw`mt-0.5 text-[12px] text-mute`, { fontWeight: "500" }]}>Projected {Math.round(crr * ((st.maxBalls ?? inn.overs * bpo) / bpo))}{st.penalties ? ` · incl. ${st.penalties} pen` : ""}</Num>
+                <Num maxFontSizeMultiplier={capN} numberOfLines={1} style={[tw`mt-0.5 text-[12px] text-mute`, { fontWeight: "500" }]}>Projected {Math.round(crr * ((st.maxBalls ?? inn.overs * bpo) / bpo))}{st.penalties ? ` · incl. ${st.penalties} pen` : ""}</Num>
               )}
+              </View>
             </View>
           </View>
-          {!test && tgt === null && !!tossLine(m) && idx === 0 && st.legal === 0 && (
+          {!test && tgt === null && !!tossLine(m) && idx === 0 && st.legal === 0 && fit < 2 && !practice && (
             <Txt style={tw`mt-2 text-[12px] text-mute`}>{tossLine(m)}</Txt>
           )}
           </>}
           {/* The sharing pill rides on the crease line so it costs no row above the keypad. */}
-          <View style={tw`mt-3 flex-row items-center gap-3`}>
+          {(!practice || !!m.live) && <View style={tw`${gapT} flex-row items-center gap-3`}>
             <Crease style={tw`flex-1`} />
             {!!m.live && (
               <View style={tw`flex-row items-center gap-1.5 rounded-full border border-line bg-panel px-3 py-1`}>
                 <LiveDot size={6} /><Txt style={tw`text-[12px] text-teal`}>Sharing live · <Num style={tw`text-[12px] text-fg`}>{m.live}</Num></Txt>
               </View>
             )}
-          </View>
-          <FirstBallCoach show={st.legal === 0 && idx === 0 && useStore.getState().matches.length <= 1} />
-          {!locked && m.status === "live" && <LiveTips legal={st.legal} ballsThisOver={thisOver.length} canChangeOvers={!inn.superOver && !test && !solo} />}
+          </View>}
+          <FirstBallCoach show={!practice && st.legal === 0 && idx === 0 && useStore.getState().matches.length <= 1} />
+          {!locked && !practice && m.status === "live" && <LiveTips legal={st.legal} ballsThisOver={thisOver.length} canChangeOvers={!inn.superOver && !test && !solo} />}
           {((st.freeHit && m.status === "live") || badges.length > 0 || !!turf) && (
             <View style={tw`mt-3 flex-row flex-wrap gap-2`}>
               {st.freeHit && m.status === "live" && (
@@ -387,21 +471,21 @@ export default function Live() {
             </Card>
           ) : (
             <>
-              {solo ? <SoloStrip match={m} batting={inn.striker} next={upNext} /> : <Card style={[tw`mt-3`, { paddingVertical: 2, paddingHorizontal: 14 }]}>
+              {solo ? <SoloStrip match={m} batting={inn.striker} next={upNext} /> : <Card style={[tw`${gapT}`, { paddingVertical: 2, paddingHorizontal: 14 }, fit > 0 && { paddingTop: fit === 2 ? 2 : 8, paddingBottom: fit === 2 ? 2 : 8 }]}>
                 {[st.striker, st.nonStriker].map((id, i) => id ? (
-                  <Press key={id} onPress={() => { if (i === 1) swap(); }} haptic={i === 1}
-                    onLongPress={() => { buzz("tap"); setRename(id); }} delayLongPress={450}
+                  <Press key={id} onPress={() => { if (i === 1 && !practice) swap(); }} haptic={i === 1 && !practice}
+                    onLongPress={() => { if (practice) return; buzz("tap"); setRename(id); }} delayLongPress={450}
                     accessibilityLabel={i === 0 ? `${name(id)}, on strike` : `${name(id)}, tap to swap strike`} accessibilityHint="Hold to rename"
                     accessibilityActions={[{ name: "longpress", label: "Rename" }]} onAccessibilityAction={() => setRename(id)}
-                    style={[tw`flex-row items-center py-2`, i === 0 && { borderBottomWidth: 1, borderBottomColor: HAIR }]}>
+                    style={[tw`flex-row items-center ${fit === 2 ? "py-1" : fit ? "py-1.5" : "py-2"}`, i === 0 && { borderBottomWidth: 1, borderBottomColor: HAIR }]}>
                     <View style={tw`w-3.5 items-start`}>
                       {i === 0
                         ? <View accessibilityLabel="On strike" style={tw`h-1.5 w-1.5 rounded-full bg-sun`} />
                         : <ArrowLeftRight size={10} color={C.mute} strokeWidth={2.2} />}
                     </View>
-                    <Txt style={tw`flex-1 text-[15px] ${i === 0 ? "font-semibold text-fg" : "text-teal"}`} numberOfLines={1}>{name(id)}</Txt>
-                    <Num style={tw`text-[18px] ${i === 0 ? "font-bold text-fg" : "text-teal"}`}>{bat(id)?.runs ?? 0}</Num>
-                    <Num style={[tw`ml-1.5 text-[12px] text-mute`, { minWidth: 30, fontWeight: "500" }]}>({bat(id)?.balls ?? 0})</Num>
+                    <Txt maxFontSizeMultiplier={capT} style={tw`flex-1 text-[15px] ${i === 0 ? "font-semibold text-fg" : "text-teal"}`} numberOfLines={1}>{name(id)}</Txt>
+                    <Num maxFontSizeMultiplier={capN} style={tw`text-[18px] ${i === 0 ? "font-bold text-fg" : "text-teal"}`}>{bat(id)?.runs ?? 0}</Num>
+                    <Num maxFontSizeMultiplier={capN} style={[tw`ml-1.5 text-[12px] text-mute`, { minWidth: 30, fontWeight: "500" }]}>({bat(id)?.balls ?? 0})</Num>
                     {!!bat(id)?.outs && <Txt style={tw`ml-1 text-[11px] text-out`}>out <Num style={tw`text-[11px] text-out`}>{bat(id)!.outs}</Num>×</Txt>}
                   </Press>
                 ) : (
@@ -414,10 +498,10 @@ export default function Live() {
               {pairs && <PairsStrip match={m} idx={idx} />}
               {!!guard && <Txt style={tw`mt-2 text-[12px] text-mute`}>{guard}</Txt>}
 
-              <OverTrack over={shownOver} current={(thisOver.length > 0 || !shownOver.length) && !french} bpo={bpo}
+              <OverTrack fit={fit} over={shownOver} current={(thisOver.length > 0 || !shownOver.length) && !french} bpo={bpo}
                 title={`${french ? "Balls" : thisOver.length || !shownOver.length ? "This over" : `Over ${overNo}`} · ${name(inn.bowler)}`}
                 figures={bowler ? `${E.oversText(bowler.legal, bpo)}-${bowler.maidens}-${bowler.runs}-${bowler.wickets}` : "0.0-0-0-0"}
-                umpire={ump?.name ?? null} rules={m.rules} onEdit={thisOver.length ? (i) => setEdit(overStart + eventIndex(inn.events, overStart, i)) : undefined} />
+                umpire={ump?.name ?? null} rules={m.rules} onEdit={thisOver.length && !practice ? (i) => setEdit(overStart + eventIndex(inn.events, overStart, i)) : undefined} />
 
               {canDeclare && (
                 <Press onPress={() => setEnding(true)} disabled={waiting}
@@ -431,25 +515,27 @@ export default function Live() {
       </ScrollView>
 
       {scoring && (
-        <View onLayout={(e) => setPanelH(e.nativeEvent.layout.height)} style={[tw`rounded-t-[28px] border-t px-3.5 pt-3`, { backgroundColor: "#0d0d12", borderColor: "#24242d", paddingBottom: Math.max(18, insets.bottom + 10) }]}>
+        <View style={[tw`rounded-t-[28px] border-t px-3.5 ${fit === 2 ? "pt-2" : "pt-3"}`, { backgroundColor: "#0d0d12", borderColor: "#24242d", paddingBottom: Math.max(18, insets.bottom + 10) }]}>
           <View style={[tw`w-full self-center`, { maxWidth: 480 }]}>
             {/* Tools sit in the fixed panel so a tall top area can never push them out of view. */}
-            <View style={tw`-mt-1 mb-2 flex-row items-center justify-between border-b border-line pb-1.5`}>
-              <Tool onPress={() => redoBall(m.id)} icon={Redo2} label="Redo" disabled={!redo.length} />
-              {!solo && <Tool onPress={swap} icon={ArrowLeftRight} label="Swap" disabled={!st.nonStriker} />}
-              <Tool onPress={() => go("scorecard")} icon={ClipboardList} label="Scorecard" />
-              {liveSupported && <Tool onPress={() => setShare(true)} icon={Radio} label={m.live ? "Live on" : "Go live"} on={!!m.live} />}
-              <Tool onPress={() => setMore(true)} icon={MoreHorizontal} label="More" />
+            <View style={tw`-mt-1 ${padB} flex-row items-center justify-between border-b border-line pb-1.5`}>
+              <Tool onPress={() => redoBall(m.id)} icon={Redo2} label="Redo" disabled={!redo.length || practice} />
+              {!solo && <Tool onPress={swap} icon={ArrowLeftRight} label="Swap" disabled={!st.nonStriker || practice} />}
+              <Tool onPress={() => go("scorecard")} icon={ClipboardList} label="Scorecard" disabled={practice} />
+              {liveSupported && <Tool onPress={() => setShare(true)} icon={Radio} label={m.live ? "Live on" : "Go live"} on={!!m.live} disabled={practice} />}
+              <Tool onPress={() => setMore(true)} icon={MoreHorizontal} label="More" disabled={practice} />
             </View>
+            {/* The undo strip lies over the tools row: the "This over" dots stay in view and the keypad never moves. */}
+            {!!toastBody && <View style={{ position: "absolute", top: -6, left: 0, right: 0, zIndex: 5, elevation: 5 }}>{toastBody}</View>}
             {/* With only the overthrow chip, the strip takes its row so arming doesn't grow the panel. */}
             {anyArmed && !mustTouch && !m.rules.missesOut && !walls.length ? (
               <View style={tw`flex-row items-center gap-1.5`}>
                 <View style={tw`flex-1`}>{strip}</View>
-                <View style={tw`mb-2`}>{otChip}</View>
+                <View style={tw`${padB}`}>{otChip}</View>
               </View>
             ) : (
               <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={tw`mb-2`} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={tw`${padB}`} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
               {mustTouch && <Chip on={touched} onPress={() => setTouched((v) => !v)}>Bat touched</Chip>}
               {!!m.rules.missesOut && <Chip on={missed} onPress={() => setMissed((v) => !v)} a11y="Missed">
                 <Txt style={{ fontSize: 12, fontWeight: missed ? "600" : "500", color: missed ? C.ink : C.teal }}>Missed <Num style={{ fontSize: 12, color: missed ? C.ink : C.teal }}>{st.misses.get(st.striker ?? "") ?? 0}/{m.rules.missesOut}</Num></Txt>
@@ -465,24 +551,24 @@ export default function Live() {
             {strip}
               </>
             )}
-            <View style={tw`mb-2 flex-row gap-1.5`}>
+            <View style={tw`${padB} flex-row gap-1.5`}>
               {(["wd", "nb", "b", "lb"] as Extra[]).map((x) => (
-                <ExtraPill key={x} onPress={() => setArmed(x)} disabled={waiting || !!armed} active={armed === x}
-                  label={{ wd: "Wide", nb: "No ball", b: "Bye", lb: "Leg bye" }[x]} />
+                <ExtraPill key={x} onPress={() => { if (gate({ t: "extra", extra: x })) setArmed(x); }} disabled={waiting || !!armed} active={armed === x}
+                  mark={mark(pT?.kind === "extra" && pT.extra === x)} label={{ wd: "Wide", nb: "No ball", b: "Bye", lb: "Leg bye" }[x]} />
               ))}
-              <ExtraPill onPress={() => score(5)} disabled={waiting} num flex={0}
+              <ExtraPill onPress={() => score(5)} disabled={waiting} num flex={0} mark={mark(false)}
                 label={anyArmed ? keyLabel(5) : "5"} a11y={`5, ${anyArmed ? keyLabel(5) : "Overthrow"}`} />
             </View>
             {/* The ring is a border the keypad always has, so arming never shifts the keys. */}
             <View style={[tw`-mx-1 rounded-[22px] border-2 p-0.5`, { gap: 7, borderColor: anyArmed ? C.sun : "transparent" }]}>
               <View style={{ flexDirection: "row", gap: 7 }}>
-                {[0, 1, 2, 3].map((r) => <Key key={r} h={keyH} disabled={waiting} onPress={() => score(r)} label={keyLabel(r)} />)}
+                {[0, 1, 2, 3].map((r) => <Key key={r} h={keyH} disabled={waiting} onPress={() => score(r)} label={keyLabel(r)} mark={mark(pT?.kind === "run" && pT.runs === r)} />)}
               </View>
               <View style={{ flexDirection: "row", gap: 7 }}>
-                <Key h={keyH} disabled={waiting} onPress={() => score(4)} label="4" sub={anyArmed ? keyLabel(4) : undefined} a11y={`4, ${anyArmed ? keyLabel(4) : "Four"}`} kind="four" />
-                <Key h={keyH} disabled={waiting} onPress={() => score(6)} label="6" sub={anyArmed ? keyLabel(6) : undefined} a11y={`6, ${anyArmed ? keyLabel(6) : "Six"}`} kind="six" />
-                <Key h={keyH} disabled={waiting} onPress={() => setWicket(armed)} label="Out" kind="out" haptic />
-                <Key h={keyH} onPress={() => undo(m.id)} label="Undo" kind="icon" haptic />
+                <Key h={keyH} disabled={waiting} onPress={() => score(4)} label="4" sub={anyArmed ? keyLabel(4) : undefined} a11y={`4, ${anyArmed ? keyLabel(4) : "Four"}`} kind="four" mark={mark(pT?.kind === "run" && pT.runs === 4)} />
+                <Key h={keyH} disabled={waiting} onPress={() => score(6)} label="6" sub={anyArmed ? keyLabel(6) : undefined} a11y={`6, ${anyArmed ? keyLabel(6) : "Six"}`} kind="six" mark={mark(pT?.kind === "run" && pT.runs === 6)} />
+                <Key h={keyH} disabled={waiting} onPress={() => { if (gate({ t: "out" })) setWicket(armed); }} label="Out" kind="out" haptic mark={mark(pT?.kind === "out")} />
+                <Key h={keyH} onPress={() => { if (gate({ t: "undo" })) undo(m.id); }} label="Undo" kind="icon" haptic mark={mark(pT?.kind === "undo")} />
               </View>
             </View>
           </View>
@@ -490,18 +576,9 @@ export default function Live() {
       )}
 
       {!!outFlash && <OutFlash key={outFlash} />}
-      {!!toast && (
-        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: (scoring ? panelH : insets.bottom) + 8, alignItems: "center", paddingHorizontal: 16, zIndex: 40, elevation: 40 }}>
-          <View accessibilityLiveRegion="polite" style={[tw`w-full flex-row items-center gap-2 rounded-[18px] border border-line py-1.5 pl-3.5 pr-1.5`, { maxWidth: 480, minHeight: 48, backgroundColor: C.raised }]}>
-            {toast.redo ? <Undo2 size={16} color={C.sun} strokeWidth={2.2} /> : <ArrowLeftRight size={16} color={C.sun} strokeWidth={2.2} />}
-            <Txt style={tw`flex-1 text-[14px] font-medium text-fg`} numberOfLines={2} maxFontSizeMultiplier={1.3}>{toast.text}</Txt>
-            {toast.redo && redo.length > 0 && (
-              <Press onPress={() => { setToast(null); redoBall(m.id); }} accessibilityLabel="Redo, put it back" style={tw`min-h-10 flex-row items-center gap-1 rounded-full bg-panel px-3.5`}>
-                <Redo2 size={15} color={C.sun} strokeWidth={2.2} />
-                <Txt maxFontSizeMultiplier={1.3} style={tw`text-[13px] font-semibold text-sun`}>Redo</Txt>
-              </Press>
-            )}
-          </View>
+      {!!toastBody && !scoring && (
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 8, alignItems: "center", paddingHorizontal: 16, zIndex: 40, elevation: 40 }}>
+          {toastBody}
         </View>
       )}
       {!!milestone && <MilestoneBanner key={milestone.key} text={milestone.text} top={insets.top + 8} onDone={() => setMilestone(null)} />}
@@ -520,6 +597,17 @@ export default function Live() {
               </View>
             )}
             <Wide onPress={() => go("result")} color="text-teal" mt>See the result</Wide>
+          </Card>
+        </View>
+      )}
+
+      {practice && pDone && (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(5,5,7,0.82)", zIndex: 70, elevation: 70, justifyContent: "center", padding: 20 }]}>
+          <Card style={[tw`w-full items-center self-center p-5`, { maxWidth: 420 }]}>
+            <Txt accessibilityRole="header" accessibilityLiveRegion="assertive" style={tw`text-center text-[22px] font-semibold text-fg`}>{PRACTICE_DONE_TITLE}</Txt>
+            <Txt style={tw`mt-2 text-center text-[14px] leading-5 text-teal`}>{PRACTICE_DONE_BODY}</Txt>
+            <View style={tw`mt-5 w-full`}><PrimaryButton onPress={() => endPractice(true)}>Start a real match</PrimaryButton></View>
+            <Wide onPress={() => endPractice(false)} color="text-teal" mt>Back to Home</Wide>
           </Card>
         </View>
       )}
@@ -547,7 +635,7 @@ export default function Live() {
       {rainOpen && <RainSheet match={m} onClose={() => setRainOpen(false)} onSave={(n) => { track(EV.rain_rule); put(n); setRainOpen(false); }} />}
       {oversOpen && <OversSheet match={m} onClose={() => setOversOpen(false)} onSave={(n) => { put(n); setOversOpen(false); }} />}
       {retireOpen && <RetireSheet match={m} batter={retireFor} onClose={closeRetire} onSave={(n) => { put(n); closeRetire(); useStore.setState({ redo: [] }); }} />}
-      {wicket !== false && <WicketSheet match={m} extra={wicket} preset={wicketKind} onDone={confirmWicket} onClose={() => { setWicket(false); setWicketKind(null); }} />}
+      {wicket !== false && <WicketSheet match={m} extra={wicket} preset={wicketKind} onDone={confirmWicket} onClose={() => { gate({ t: "closeWicket" }); setWicket(false); setWicketKind(null); }} />}
       {didRun && <DidRunSheet match={m} input={didRun} onClose={() => setDidRun(null)}
         onRan={(r) => { const input = { ...didRun, runs: r }; setDidRun(null); commit(input); }}
         onOut={() => { setWicketKind("didn't run"); setWicket(didRun.extra ?? null); setDidRun(null); }} />}
@@ -598,6 +686,7 @@ export default function Live() {
           <Txt style={[LBL, tw`mt-5`]}>On this phone</Txt>
           <Toggle on={!!prefs.wagon} set={(v) => { if (v) track(EV.wagon_wheel_on); setPrefs(m.id, { wagon: v }); }} label="Wagon wheel" hint="Tap where each shot went." />
           <Toggle on={!!prefs.speak} set={(v) => { if (v) track(EV.commentary_on); setPrefs(m.id, { speak: v }); }} label="Spoken commentary" hint={mic ? "Quiet while the mic is on, so it doesn't score itself." : "Says each ball out loud."} />
+          <Toggle on={sound} set={(v) => { if (v) track(EV.sound_on); setSound(v); }} label="Sound effects" hint={mic ? "Quiet while the mic is on." : "A bat sound on 4 and 6, a wicket sound on Out."} />
           <Row onPress={closeMore(() => setPanel("turf"))}>{turf ? `Turf timer, ends ${new Date(turf).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Turf timer"}</Row>
         </Sheet>
       )}
@@ -738,20 +827,21 @@ function extraLabel(x: Extra, r: number) {
 const CHIP = 34;
 
 /** Six slots: balls bowled as chips (extras inline), the next ball outlined in lime, the rest empty. */
-function OverTrack({ over, current, bpo, title, figures, umpire, rules, onEdit }: {
-  over: Ball[]; current: boolean; bpo: number; title: string; figures: string; umpire: string | null; rules: Match["rules"]; onEdit?: (i: number) => void;
+function OverTrack({ over, current, bpo, title, figures, umpire, rules, onEdit, fit = 0 }: {
+  over: Ball[]; current: boolean; bpo: number; title: string; figures: string; umpire: string | null; rules: Match["rules"]; onEdit?: (i: number) => void; fit?: number;
 }) {
+  const cap = fit ? 1.15 : 1.4;
   const runs = over.reduce((n, b) => n + E.ballTotal(b, rules), 0);
   const legal = over.filter((b) => E.isLegal(b, rules)).length;
   const open = current ? Math.max(0, bpo - legal) : 0;
   return (
-    <View style={tw`mt-4`}>
+    <View style={tw`${fit === 2 ? "mt-2" : fit ? "mt-3" : "mt-4"}`}>
       <View style={tw`flex-row items-center justify-between gap-3`}>
-        <Txt style={[LBL, tw`flex-1`]} numberOfLines={1}>{title}</Txt>
-        <Num style={[tw`text-[12px] text-teal`, { fontWeight: "500" }]}>{runs} run{runs === 1 ? "" : "s"} <Num style={[tw`text-[12px] text-mute`, { fontWeight: "500" }]}>· {figures}</Num></Num>
+        <Txt maxFontSizeMultiplier={cap} style={[LBL, tw`flex-1`]} numberOfLines={1}>{title}</Txt>
+        <Num maxFontSizeMultiplier={cap} style={[tw`text-[12px] text-teal`, { fontWeight: "500" }]}>{runs} run{runs === 1 ? "" : "s"} <Num maxFontSizeMultiplier={cap} style={[tw`text-[12px] text-mute`, { fontWeight: "500" }]}>· {figures}</Num></Num>
       </View>
       {!!umpire && <Txt style={tw`mt-1 text-[12px] text-mute`}>Umpire this over: <Txt style={tw`font-medium text-fg`}>{umpire}</Txt></Txt>}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={tw`mt-2`} contentContainerStyle={[tw`flex-row items-center py-1`, { gap: 7 }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={tw`${fit === 2 ? "mt-1" : "mt-2"}`} contentContainerStyle={[tw`flex-row items-center py-1`, { gap: 7 }]}>
         {over.map((b, i) => <BallChip key={i} b={b} size={CHIP} hitSlop={7} onPress={onEdit ? () => onEdit(i) : undefined} label={ballChipLabel(b, i + 1, !!onEdit)} />)}
         {Array.from({ length: open }, (_, i) => (
           <View key={`s${i}`} style={[{ width: CHIP, height: CHIP, borderRadius: CHIP, borderWidth: 1.5 },
@@ -774,14 +864,18 @@ function MicButton({ on, onPress }: { on: boolean; onPress: () => void }) {
   );
 }
 
-function ExtraPill({ label, onPress, active, disabled, num, flex = 1, a11y }: {
-  label: string; onPress: () => void; active?: boolean; disabled?: boolean; num?: boolean; flex?: number; a11y?: string;
+/** Practice: the key to tap gets a lit edge inside its own box, the rest fade. Sizes stay as they are. */
+type Mark = "glow" | "dim" | undefined;
+
+function ExtraPill({ label, onPress, active, disabled, num, flex = 1, a11y, mark }: {
+  label: string; onPress: () => void; active?: boolean; disabled?: boolean; num?: boolean; flex?: number; a11y?: string; mark?: Mark;
 }) {
   const color = active ? C.ink : C.teal;
   return (
     <Press onPress={onPress} disabled={disabled} accessibilityLabel={a11y ?? label} accessibilityState={{ selected: !!active, disabled: !!disabled }}
       style={[{ flexGrow: flex, flexShrink: 1, flexBasis: "auto", minWidth: num ? 46 : 44, minHeight: 40, borderRadius: 99, borderWidth: 1, borderColor: active ? C.sun : KEY_LINE, backgroundColor: active ? C.sun : C.key,
-        alignItems: "center", justifyContent: "center", paddingHorizontal: 10 }, active && { opacity: 1 }]}>
+        alignItems: "center", justifyContent: "center", paddingHorizontal: 10 }, active && { opacity: 1 },
+        mark === "glow" && { borderColor: C.sun, borderWidth: 2, paddingHorizontal: 9 }, mark === "dim" && !active && !disabled && { opacity: 0.4 }]}>
       {num
         ? <Num style={{ fontSize: 14, color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3}>{label}</Num>
         : <Txt style={{ fontSize: 13, fontWeight: active ? "600" : "500", color }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>{label}</Txt>}
@@ -799,13 +893,14 @@ const KEY_LOOK: Record<KeyKind, { bg: string; line: string; fg: string }> = {
 };
 
 /** Score keys buzz from show() once the ball is in, so the press itself stays silent. */
-function Key({ label, sub, onPress, kind = "plain", haptic = false, disabled, h, a11y }: {
-  label: string; sub?: string; onPress: () => void; kind?: KeyKind; haptic?: boolean; disabled?: boolean; h: number; a11y?: string;
+function Key({ label, sub, onPress, kind = "plain", haptic = false, disabled, h, a11y, mark }: {
+  label: string; sub?: string; onPress: () => void; kind?: KeyKind; haptic?: boolean; disabled?: boolean; h: number; a11y?: string; mark?: Mark;
 }) {
   const look = KEY_LOOK[kind];
   return (
     <Press onPress={onPress} haptic={haptic} disabled={disabled} accessibilityLabel={a11y ?? label}
-      style={{ flex: 1, height: h, borderRadius: 18, borderWidth: 1, borderColor: look.line, backgroundColor: look.bg, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+      style={[{ flex: 1, height: h, borderRadius: 18, borderWidth: 1, borderColor: look.line, backgroundColor: look.bg, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+        mark === "glow" && { borderColor: C.sun, borderWidth: 3, paddingHorizontal: 2 }, mark === "dim" && !disabled && { opacity: 0.4 }]}>
       {kind === "icon" ? <Undo2 size={22} color={look.fg} strokeWidth={2.2} />
         : kind === "out" ? <Txt style={{ fontSize: 16, fontWeight: "600", color: look.fg }}>{label}</Txt>
         : <Num adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.6} style={{ fontSize: 24, color: look.fg }}>{label}</Num>}

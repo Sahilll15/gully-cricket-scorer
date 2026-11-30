@@ -1,11 +1,12 @@
-import { Children, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Image, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type TextInputProps, type TextStyle } from "react-native";
+import { Children, memo, useCallback, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { FlatList, Image, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type TextInputProps, type TextStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { captureRef } from "react-native-view-shot";
 import * as Sharing from "expo-sharing";
 import * as E from "@shared/engine/engine";
 import type { SavedTeam } from "@shared/engine/tournament";
 import { useStore } from "@/lib/store";
+import { useShallow } from "zustand/react/shallow";
 import { track } from "@/lib/track";
 import { EV } from "@shared/events";
 import { average, bowlAverage, bowlStrikeRate, economy, playerPool, profile, strikeRate } from "@shared/stats";
@@ -143,71 +144,93 @@ function MergeSheet({ onClose }: { onClose: () => void }) {
   </>);
 }
 
+const TeamRow = memo(function TeamRow({ t, onOpen }: { t: SavedTeam; onOpen: (t: SavedTeam) => void }) {
+  return (
+    <View style={tw`px-4`}>
+      <Press onPress={() => onOpen(t)}>
+        <Card>
+          <View style={tw`flex-row items-center gap-3`}>
+            <Badge name={t.name} size={44} kind="team" />
+            <View style={tw`flex-1 min-w-0`}>
+              <Txt style={tw`text-[17px] font-semibold`} numberOfLines={1}>{t.name}</Txt>
+              {!t.players.length && <Txt style={tw`text-[13px] text-mute`}>No players yet</Txt>}
+            </View>
+            <ChevronRight size={20} color={C.mute} strokeWidth={2} />
+          </View>
+          {t.players.length > 0 && (
+            <View style={tw`mt-3 flex-row flex-wrap gap-1.5`}>
+              {t.players.map((p) => (
+                <View key={p.id} style={tw`rounded-full border border-line px-3 py-1.5`}><Txt style={tw`text-xs font-medium text-teal`}>{p.name}</Txt></View>
+              ))}
+            </View>
+          )}
+        </Card>
+      </Press>
+    </View>
+  );
+});
+
+const TeamGap = () => <View style={tw`h-3`} />;
+const teamKey = (t: SavedTeam) => t.id;
+
 export function Teams() {
-  const { teams, saveTeam, lastMerge, undoMerge } = useStore();
+  const { teams, saveTeam, lastMerge, undoMerge } = useStore(useShallow((s) => ({ teams: s.teams, saveTeam: s.saveTeam, lastMerge: s.lastMerge, undoMerge: s.undoMerge })));
   const [edit, setEdit] = useState<SavedTeam | null>(null);
   const [name, setName] = useState("");
   const [merging, setMerging] = useState(false);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const create = () => { if (name.trim()) { track(EV.team_save); setEdit(saveTeam(name, [])); setName(""); } };
+  const renderItem = useCallback(({ item }: { item: SavedTeam }) => <TeamRow t={item} onOpen={setEdit} />, []);
   return (
-    <Page tabs>
-      <Header title="Teams" />
-      <View style={tw`gap-3 px-4 pt-4`}>
-        <View style={tw`flex-row gap-2`}>
-          <TextField value={name} onChangeText={setName} placeholder="New team name" maxLength={18} outline weight="600"
-            onSubmitEditing={create} returnKeyType="done" style={tw`min-h-12 flex-1`} />
-          <Press onPress={create} style={tw`min-h-12 rounded-2xl bg-sun px-5 items-center justify-center`}>
-            <Txt style={tw`font-semibold text-ink`}>Create</Txt>
-          </Press>
-        </View>
-        {lastMerge && (
-          <Card style={tw`flex-row items-center gap-3 py-3`}>
-            <Txt style={tw`flex-1 text-[14px] text-teal`}>Merged <Txt style={tw`font-semibold text-fg`}>{lastMerge.from}</Txt> into <Txt style={tw`font-semibold text-fg`}>{lastMerge.into}</Txt>.</Txt>
-            <Press onPress={() => { track(EV.undo_merge); undoMerge(); }} style={tw`min-h-10 rounded-full border border-line px-4 items-center justify-center`}>
-              <Txt style={tw`text-[13px] font-medium text-sun`}>Undo merge</Txt>
-            </Press>
-          </Card>
-        )}
-        {teams.map((t) => (
-          <Press key={t.id} onPress={() => setEdit(t)}>
-            <Card>
-              <View style={tw`flex-row items-center gap-3`}>
-                <Badge name={t.name} size={44} kind="team" />
-                <View style={tw`flex-1 min-w-0`}>
-                  <Txt style={tw`text-[17px] font-semibold`} numberOfLines={1}>{t.name}</Txt>
-                  {!t.players.length && <Txt style={tw`text-[13px] text-mute`}>No players yet</Txt>}
+    <Page tabs scroll={false} fade>
+      <FlatList
+        data={teams}
+        keyExtractor={teamKey}
+        renderItem={renderItem}
+        ItemSeparatorComponent={TeamGap}
+        initialNumToRender={8}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 24 }}
+        ListHeaderComponent={<>
+          <Header title="Teams" />
+          <View style={tw`gap-3 px-4 pt-4 pb-3`}>
+            <View style={tw`flex-row gap-2`}>
+              <TextField value={name} onChangeText={setName} placeholder="New team name" maxLength={18} outline weight="600"
+                onSubmitEditing={create} returnKeyType="done" style={tw`min-h-12 flex-1`} />
+              <Press onPress={create} style={tw`min-h-12 rounded-2xl bg-sun px-5 items-center justify-center`}>
+                <Txt style={tw`font-semibold text-ink`}>Create</Txt>
+              </Press>
+            </View>
+            {lastMerge && (
+              <Card style={tw`flex-row items-center gap-3 py-3`}>
+                <Txt style={tw`flex-1 text-[14px] text-teal`}>Merged <Txt style={tw`font-semibold text-fg`}>{lastMerge.from}</Txt> into <Txt style={tw`font-semibold text-fg`}>{lastMerge.into}</Txt>.</Txt>
+                <Press onPress={() => { track(EV.undo_merge); undoMerge(); }} style={tw`min-h-10 rounded-full border border-line px-4 items-center justify-center`}>
+                  <Txt style={tw`text-[13px] font-medium text-sun`}>Undo merge</Txt>
+                </Press>
+              </Card>
+            )}
+          </View>
+        </>}
+        ListEmptyComponent={<Txt style={tw`pt-3 text-center text-sm text-mute`}>Teams you play are saved here.</Txt>}
+        ListFooterComponent={
+          <View style={tw`px-4 pt-5`}>
+            <ButtonRow labels={["Player groups", "Merge players"]} icon size={14}>
+              <GhostButton onPress={() => setGroupsOpen(true)}>
+                <View style={tw`flex-row items-center gap-2`}>
+                  <Users size={18} color={C.teal} strokeWidth={2} />
+                  <Txt numberOfLines={1} style={tw`text-[14px] font-medium text-fg`}>Player groups</Txt>
                 </View>
-                <ChevronRight size={20} color={C.mute} strokeWidth={2} />
-              </View>
-              {t.players.length > 0 && (
-                <View style={tw`mt-3 flex-row flex-wrap gap-1.5`}>
-                  {t.players.map((p) => (
-                    <View key={p.id} style={tw`rounded-full border border-line px-3 py-1.5`}><Txt style={tw`text-xs font-medium text-teal`}>{p.name}</Txt></View>
-                  ))}
+              </GhostButton>
+              <GhostButton onPress={() => setMerging(true)}>
+                <View style={tw`flex-row items-center gap-2`}>
+                  <Merge size={18} color={C.teal} strokeWidth={2} />
+                  <Txt numberOfLines={1} style={tw`text-[14px] font-medium text-fg`}>Merge players</Txt>
                 </View>
-              )}
-            </Card>
-          </Press>
-        ))}
-        {!teams.length && <Txt style={tw`pt-6 text-center text-sm text-mute`}>Teams you play are saved here.</Txt>}
-        <View style={tw`pt-2`}>
-          <ButtonRow labels={["Player groups", "Merge players"]} icon size={14}>
-            <GhostButton onPress={() => setGroupsOpen(true)}>
-              <View style={tw`flex-row items-center gap-2`}>
-                <Users size={18} color={C.teal} strokeWidth={2} />
-                <Txt numberOfLines={1} style={tw`text-[14px] font-medium text-fg`}>Player groups</Txt>
-              </View>
-            </GhostButton>
-            <GhostButton onPress={() => setMerging(true)}>
-              <View style={tw`flex-row items-center gap-2`}>
-                <Merge size={18} color={C.teal} strokeWidth={2} />
-                <Txt numberOfLines={1} style={tw`text-[14px] font-medium text-fg`}>Merge players</Txt>
-              </View>
-            </GhostButton>
-          </ButtonRow>
-        </View>
-      </View>
+              </GhostButton>
+            </ButtonRow>
+          </View>
+        }
+      />
       {edit && <TeamEditor team={edit} onClose={() => setEdit(null)} />}
       {merging && <MergeSheet onClose={() => setMerging(false)} />}
       {groupsOpen && <GroupsSheet onClose={() => setGroupsOpen(false)} />}

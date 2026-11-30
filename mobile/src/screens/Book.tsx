@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { ScrollView, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { FlatList, ScrollView, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { ArrowLeftRight, ChevronLeft, Share2 } from "@/ui/icons";
 import { headToHead, rivalry, type Duel, type Rec } from "@shared/records";
 import { playerPool, type Fmt } from "@shared/stats";
@@ -361,30 +361,52 @@ function Streaks({ d }: { d: BookData }) {
 
 type Pick = { slots: 1; at: 0 | 1 } | { slots: 2 };
 
+const PickRow = memo(function PickRow({ name, first, onPick }: { name: string; first: boolean; onPick: (name: string) => void }) {
+  return (
+    <Press onPress={() => onPick(name)} style={[rowCls(first), tw`min-h-12 py-2`]}>
+      <Badge name={name} size={32} />
+      <Txt style={tw`flex-1 text-[15px] font-medium text-fg`} numberOfLines={1}>{name}</Txt>
+    </Press>
+  );
+});
+const pickKey = (x: string) => x;
+
 /** The one sheet behind both pickers: tap one name to replace a slot, or two names to set the pair. */
 function PickSheet({ title, names, exclude, slots, onDone, onClose }: { title: string; names: string[]; exclude: string[]; slots: 1 | 2; onDone: (picked: string[]) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
-  const left = names.filter((x) => !exclude.includes(x) && !chosen.includes(x));
-  const list = left.filter((x) => x.toLowerCase().includes(q.trim().toLowerCase()));
-  const pick = (x: string) => {
-    const next = [...chosen, x];
-    if (next.length === slots) { onDone(next); onClose(); } else setChosen(next);
-  };
+  const { height } = useWindowDimensions();
+  const list = useMemo(() => {
+    const find = q.trim().toLowerCase();
+    return names.filter((x) => !exclude.includes(x) && !chosen.includes(x) && x.toLowerCase().includes(find));
+  }, [names, exclude, chosen, q]);
+  // The row callback stays the same between renders, so it reads the latest picks from a ref.
+  const live = useRef({ chosen, slots, onDone, onClose });
+  live.current = { chosen, slots, onDone, onClose };
+  const pick = useCallback((x: string) => {
+    const c = live.current, next = [...c.chosen, x];
+    if (next.length === c.slots) { c.onDone(next); c.onClose(); } else setChosen(next);
+  }, []);
+  const renderItem = useCallback(({ item, index }: { item: string; index: number }) => <PickRow name={item} first={index === 0} onPick={pick} />, [pick]);
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} scroll={false}>
       {slots === 2 && <Txt style={tw`mb-2 text-[13px] text-mute`}>{chosen.length ? `${chosen[0]} and ...` : "Tap the first, then the second."}</Txt>}
       {names.length > 8 && (
         <TextInput value={q} onChangeText={setQ} placeholder="Search" accessibilityLabel="Search players" placeholderTextColor={C.mute} selectionColor={C.sun}
           style={[tw`mb-2 min-h-12 rounded-[16px] border border-line bg-panel px-4 text-[15px]`, { color: C.fg, fontFamily: "Poppins_500Medium" }]} />
       )}
-      {list.map((x, i) => (
-        <Press key={x} onPress={() => pick(x)} style={[rowCls(i === 0), tw`min-h-12 py-2`]}>
-          <Badge name={x} size={32} />
-          <Txt style={tw`flex-1 text-[15px] font-medium text-fg`} numberOfLines={1}>{x}</Txt>
-        </Press>
-      ))}
-      {!list.length && <Txt style={tw`py-4 text-center text-[13px] text-mute`}>No one by that name.</Txt>}
+      {/* The first batch fills the sheet, so it opens at its full height instead of growing as rows arrive. */}
+      <FlatList
+        data={list}
+        keyExtractor={pickKey}
+        renderItem={renderItem}
+        style={{ flexGrow: 0, flexShrink: 1 }}
+        initialNumToRender={Math.ceil((height * 0.88) / 48)}
+        maxToRenderPerBatch={16}
+        windowSize={7}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={<Txt style={tw`py-4 text-center text-[13px] text-mute`}>No one by that name.</Txt>}
+      />
     </Sheet>
   );
 }

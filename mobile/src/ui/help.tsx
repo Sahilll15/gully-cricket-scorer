@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Linking, Platform, View } from "react-native";
 import Constants from "expo-constants";
 import * as Clipboard from "expo-clipboard";
-import { ChevronDown, ChevronUp, Mail, PlayCircle } from "@/ui/icons";
+import { ChevronDown, ChevronUp, Lightbulb, Mail, PlayCircle } from "@/ui/icons";
+import { startPractice } from "@/lib/demo";
+import { PRACTICE_LABEL } from "@shared/practice";
 import { FEEDBACK_EMAIL, feedbackMailto, HELP_FAQ } from "@shared/nudges";
 import { showIntro } from "./Onboarding";
 import { ButtonRow, C, Press, Sheet, Txt, tw } from "./ui";
@@ -28,12 +30,12 @@ function Action({ icon: I, label, onPress }: { icon: typeof Mail; label: string;
   return (
     <Press onPress={onPress} accessibilityLabel={label} style={tw`min-h-12 flex-row items-center justify-center gap-2.5 rounded-2xl border border-line bg-panel px-4`}>
       <I size={18} color={C.sun} strokeWidth={2} />
-      <Txt numberOfLines={1} style={tw`text-[14px] font-semibold text-fg`}>{label}</Txt>
+      <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[tw`text-[14px] font-semibold text-fg`, { flexShrink: 1 }]}>{label}</Txt>
     </Press>
   );
 }
 
-/** FAQ, replay the intro and send feedback. Opened from Home. */
+/** Practice scoring, FAQ, replay the intro and send feedback. Opened from Home. */
 export function HelpSheet({ onClose }: { onClose: () => void }) {
   const [noMail, setNoMail] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -42,6 +44,7 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
   };
   return (
     <Sheet title="Help" onClose={onClose}>
+      <View style={tw`mb-2`}><Action icon={Lightbulb} label={PRACTICE_LABEL} onPress={() => { onClose(); startPractice(); }} /></View>
       <ButtonRow labels={["Replay the intro", "Send feedback"]} icon size={14}>
         <Action icon={PlayCircle} label="Replay the intro" onPress={() => { onClose(); showIntro(); }} />
         <Action icon={Mail} label="Send feedback" onPress={mail} />

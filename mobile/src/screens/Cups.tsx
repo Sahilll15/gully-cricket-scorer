@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { memo, useCallback, useEffect, useState } from "react";
+import { FlatList, View } from "react-native";
+import { useShallow } from "zustand/react/shallow";
 import * as E from "@shared/engine/engine";
-import { advance, champion, fixtureCount, newTournament, stageLabel, standings, type CupFormat, type Fixture, type Tournament } from "@shared/engine/tournament";
+import { advance, champion, fixtureCount, newTournament, stageLabel, standings, type CupFormat, type Fixture, type SavedTeam, type Tournament } from "@shared/engine/tournament";
 import type { Match, Rules } from "@shared/engine/types";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
@@ -10,7 +11,8 @@ import { leaders, strikeRate } from "@shared/stats";
 import { Trophy } from "@/ui/icons";
 import { Badge, C, Card, ConfirmSheet, Header, LivePill, Num, Page, Press, PrimaryButton, ScoreHero, SectionTitle, Segmented, Stepper, tw, Txt, NotFound } from "@/ui/ui";
 import { RankRow } from "./Lists";
-import { SeriesList } from "./Series";
+import { SeriesEmpty, SeriesRow } from "./Series";
+import type { Series } from "@shared/engine/series";
 import { TextField } from "./Teams";
 import { GroupChips } from "./groups";
 import { playersFrom } from "@shared/groups";
@@ -29,48 +31,71 @@ export const FORMATS: { v: CupFormat; label: string; hint: string; min: number }
 ];
 const formatLabel = (f: CupFormat) => FORMATS.find((x) => x.v === f)?.label ?? f;
 
-export function Cups() {
-  const { cups, go, matches, teams, cupsTab: tab } = useStore();
-  const setTab = (v: "cups" | "series") => useStore.setState({ cupsTab: v });
-  const name = (id: string) => teams.find((t) => t.id === id)?.name ?? "?";
+const CupRow = memo(function CupRow({ c, matches, teams, onOpen }: { c: Tournament; matches: Match[]; teams: SavedTeam[]; onOpen: (id: string) => void }) {
+  const done = c.fixtures.filter((f) => matches.some((m) => m.id === f.matchId && m.status === "done")).length;
+  const champ = champion(c, matches);
   return (
-    <Page tabs>
-      <Header title={tab === "cups" ? "Cups" : "Series"} />
-      <View style={tw`gap-3 px-4 pt-4`}>
-        <Segmented value={tab} set={setTab} items={[{ v: "cups", label: "Cups" }, { v: "series", label: "Series" }]} />
-        {tab === "series" ? <SeriesList /> : <>
-        <PrimaryButton onPress={() => go("newcup")}>+ Create cup</PrimaryButton>
-        {cups.map((c) => {
-          const done = c.fixtures.filter((f) => matches.some((m) => m.id === f.matchId && m.status === "done")).length;
-          const champ = champion(c, matches);
-          return (
-            <Press key={c.id} onPress={() => { useStore.setState({ cupId: c.id }); go("cup"); }}>
-              <Card>
-                <View style={tw`flex-row items-center justify-between gap-2`}>
-                  <Txt style={tw`flex-1 text-[17px] font-semibold`} numberOfLines={1}>{c.name}</Txt>
-                  {champ ? (
-                    <View style={tw`flex-row items-center gap-1.5`}>
-                      <Trophy size={14} color={C.sun} strokeWidth={2} />
-                      <Txt style={tw`text-[13px] font-semibold text-sun`}>{name(champ)}</Txt>
-                    </View>
-                  ) : (
-                    <Txt style={tw`text-xs text-mute`}><Num style={tw`text-[15px] text-fg`}>{done}/{c.fixtures.length}</Num> played</Txt>
-                  )}
-                </View>
-                <Txt style={tw`mt-1 text-[13px] text-mute`}>{c.teamIds.length} teams · {c.rules.overs} overs · {formatLabel(c.format)}</Txt>
-              </Card>
-            </Press>
-          );
-        })}
-        {!cups.length && (
-          <Card style={tw`items-center py-6`}>
-            <View style={tw`h-14 w-14 rounded-full bg-sun-soft items-center justify-center`}><Trophy size={22} color={C.sun} strokeWidth={2} /></View>
-            <Txt style={tw`mt-3 font-semibold text-center`}>No cups yet</Txt>
-            <Txt style={tw`text-sm text-mute text-center`}>Pick teams. Fixtures and a table are made for you.</Txt>
-          </Card>
-        )}
+    <Press onPress={() => onOpen(c.id)}>
+      <Card>
+        <View style={tw`flex-row items-center justify-between gap-2`}>
+          <Txt style={tw`flex-1 text-[17px] font-semibold`} numberOfLines={1}>{c.name}</Txt>
+          {champ ? (
+            <View style={tw`flex-row items-center gap-1.5`}>
+              <Trophy size={14} color={C.sun} strokeWidth={2} />
+              <Txt style={tw`text-[13px] font-semibold text-sun`}>{teams.find((t) => t.id === champ)?.name ?? "?"}</Txt>
+            </View>
+          ) : (
+            <Txt style={tw`text-xs text-mute`}><Num style={tw`text-[15px] text-fg`}>{done}/{c.fixtures.length}</Num> played</Txt>
+          )}
+        </View>
+        <Txt style={tw`mt-1 text-[13px] text-mute`}>{c.teamIds.length} teams · {c.rules.overs} overs · {formatLabel(c.format)}</Txt>
+      </Card>
+    </Press>
+  );
+});
+
+const CupsEmpty = () => (
+  <Card style={tw`items-center py-6`}>
+    <View style={tw`h-14 w-14 rounded-full bg-sun-soft items-center justify-center`}><Trophy size={22} color={C.sun} strokeWidth={2} /></View>
+    <Txt style={tw`mt-3 font-semibold text-center`}>No cups yet</Txt>
+    <Txt style={tw`text-sm text-mute text-center`}>Pick teams. Fixtures and a table are made for you.</Txt>
+  </Card>
+);
+
+const RowGap = () => <View style={tw`h-3`} />;
+const setTab = (v: "cups" | "series") => useStore.setState({ cupsTab: v });
+const openCup = (id: string) => { useStore.setState({ cupId: id }); useStore.getState().go("cup"); };
+const openSeries = (id: string) => { useStore.setState({ seriesId: id }); useStore.getState().go("series"); };
+const rowKey = (x: Tournament | Series) => x.id;
+
+/** Cups and series share one virtualized list, so the header and the tab switch stay put when the tab changes. */
+export function Cups() {
+  const { cups, series, go, matches, teams, tab } = useStore(useShallow((s) => ({ cups: s.cups, series: s.series, go: s.go, matches: s.matches, teams: s.teams, tab: s.cupsTab })));
+  const onSeries = tab === "series";
+  const renderItem = useCallback(({ item }: { item: Tournament | Series }) => (
+    <View style={tw`px-4`}>
+      {"fixtures" in item ? <CupRow c={item} matches={matches} teams={teams} onOpen={openCup} /> : <SeriesRow s={item} matches={matches} onOpen={openSeries} />}
+    </View>
+  ), [matches, teams]);
+  return (
+    <Page tabs scroll={false} fade>
+      <FlatList<Tournament | Series>
+        data={onSeries ? series : cups}
+        keyExtractor={rowKey}
+        renderItem={renderItem}
+        ItemSeparatorComponent={RowGap}
+        initialNumToRender={8}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 24 }}
+        ListHeaderComponent={<>
+          <Header title={onSeries ? "Series" : "Cups"} />
+          <View style={tw`gap-3 px-4 pt-4 pb-3`}>
+            <Segmented value={tab} set={setTab} items={[{ v: "cups", label: "Cups" }, { v: "series", label: "Series" }]} />
+            <PrimaryButton onPress={() => go(onSeries ? "newseries" : "newcup")}>{onSeries ? "+ Create series" : "+ Create cup"}</PrimaryButton>
+          </View>
         </>}
-      </View>
+        ListEmptyComponent={<View style={tw`px-4`}>{onSeries ? <SeriesEmpty /> : <CupsEmpty />}</View>}
+      />
     </Page>
   );
 }

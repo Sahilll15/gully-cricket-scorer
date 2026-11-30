@@ -3,13 +3,13 @@
 ## App name
 
 ```
-Gully Cricket Scorer
+Gully Cricket Scorer: Scoring
 ```
 
 ## Short description
 
 ```
-Score gully, box and tennis ball cricket ball by ball. Share live. No login.
+Ball by ball scoring for box, turf and tennis ball matches. Live link. No login.
 ```
 
 ## Full description
@@ -56,7 +56,7 @@ Free, with small ads on the home, history, stats and result screens. Never on th
 
 ## Notes
 
-- Category: Sports. Tags: cricket, scoring.
+- Category: Sports. Tags: Sports (Play has no cricket tag; the only other sports tags are for specific sports).
 - Contact email: chalkesahil1015@gmail.com. Website: https://ai.sahilchalke.com/score/
 - Privacy policy: https://ai.sahilchalke.com/privacy/gully-cricket-scorer/
 - Account deletion URL: https://ai.sahilchalke.com/privacy/gully-cricket-scorer/#delete

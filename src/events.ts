@@ -22,6 +22,12 @@ export const EV = {
   player_added: "player_added",
   player_left: "player_left",
   change_overs: "change_overs",
+  practice_start: "practice_start",
+  practice_done: "practice_done",
+  practice_skip: "practice_skip",
+  sound_on: "sound_on",
+  backup_ask: "backup_ask",
+  review_ask: "review_ask",
   // Tools
   voice_on: "voice_on",
   voice_off: "voice_off",

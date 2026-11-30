@@ -22,6 +22,49 @@ export function showBackupPromo(p: { supported: boolean; signedIn: boolean; matc
 
 export const BACKUP_PROMO_TEXT = "Back up your matches. Sign in once and get them back on any phone.";
 
+/** The app asks about backup twice at most: after the 3rd finished match, and again after the 10th. */
+export const BACKUP_ASK_AT = [3, 10] as const;
+export type BackupAsk = (typeof BACKUP_ASK_AT)[number];
+
+/** Finished real matches. The demo and the practice over never count. */
+export const finishedReal = (ms: readonly { status: string; demo?: true; practice?: true }[]): number =>
+  ms.filter((m) => m.status === "done" && !m.demo && !m.practice).length;
+
+/** The ask that is due now, or null. `asked` is the last one answered "Not now", 0 if none. Never after the 10-match ask. */
+export function backupAskDue(p: { supported: boolean; signedIn: boolean; finished: number; asked: number }): BackupAsk | null {
+  if (!p.supported || p.signedIn) return null;
+  const due = [...BACKUP_ASK_AT].reverse().find((n) => p.finished >= n);
+  return due !== undefined && due > p.asked ? due : null;
+}
+
+/** The backup ask is new on the match that first reaches its mark; that Result visit belongs to it alone. */
+export const backupAskIsNew = (due: BackupAsk | null, finished: number) => due !== null && finished === due;
+
+/** The Play review dialog gets two chances at most: around the 3rd finished match, and around the 8th. */
+export const REVIEW_ASK_AT = [3, 8] as const;
+export type ReviewAsk = (typeof REVIEW_ASK_AT)[number];
+
+/**
+ * The review chance due on this Result visit, or null. `used` is the last chance already spent (0, 3 or 8).
+ * Only for a real match that just finished, and never on the visit where the backup ask first appears.
+ */
+export function reviewAskDue(p: { finished: number; used: number; justFinished: boolean; demo: boolean; backupIsNew: boolean }): ReviewAsk | null {
+  if (!p.justFinished || p.demo || p.backupIsNew) return null;
+  const due = [...REVIEW_ASK_AT].reverse().find((n) => p.finished >= n);
+  return due !== undefined && due > p.used ? due : null;
+}
+
+/** What to remember once a chance is taken: a dialog that was requested ends it for good, a miss spends only that chance. */
+export const reviewUsedAfter = (due: ReviewAsk, requested: boolean): number => (requested ? REVIEW_ASK_AT[REVIEW_ASK_AT.length - 1] : due);
+
+/** Fresh enough to count as "just finished": reopening an old result never asks. */
+export const RESULT_FRESH_MS = 10 * 60 * 1000;
+export const justFinished = (m: { status: string; editedAt?: number; createdAt: number }, now: number) =>
+  m.status === "done" && now - (m.editedAt ?? m.createdAt) <= RESULT_FRESH_MS;
+
+export const backupAskTitle = (finished: number) => `Back up your ${finished} matches?`;
+export const BACKUP_ASK_BODY = "Sign in once and get them back on any phone.";
+
 export type LiveTip = "undo" | "fixBall" | "overs";
 export const LIVE_TIPS: Record<LiveTip, string> = {
   undo: "Wrong tap? Undo takes back the last ball, and Redo puts it back.",

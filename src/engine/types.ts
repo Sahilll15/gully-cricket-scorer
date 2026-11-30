@@ -136,6 +136,7 @@ export interface Match {
   left?: string[];   // players who went home: they can't bat or bowl again
   prevId?: string;   // the match this one is a rematch of
   demo?: true;   // the practice match from Home: kept out of stats, records and name suggestions
+  practice?: true;   // the guided first over: a demo that is deleted when practice ends
 }
 
 export interface BallInput {

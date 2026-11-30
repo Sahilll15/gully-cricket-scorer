@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAY_MS, feedbackMailto, parseStamp, pickLiveTip, showBackupPromo, snoozeOver, type LiveTip } from "./nudges";
+import { backupAskDue, backupAskIsNew, backupAskTitle, justFinished, RESULT_FRESH_MS, reviewAskDue, reviewUsedAfter, DAY_MS, feedbackMailto, finishedReal, parseStamp, pickLiveTip, showBackupPromo, snoozeOver, type LiveTip } from "./nudges";
 
 const now = Date.UTC(2026, 10, 26);
 
@@ -57,5 +57,92 @@ describe("feedbackMailto", () => {
     const url = feedbackMailto("App version 1.0.10 (android)");
     expect(url.startsWith("mailto:chalkesahil1015@gmail.com?subject=Gully%20Scorer%20feedback&body=")).toBe(true);
     expect(decodeURIComponent(url.split("body=")[1])).toContain("App version 1.0.10 (android)");
+  });
+});
+
+describe("backup ask after finished matches", () => {
+  const base = { supported: true, signedIn: false, finished: 3, asked: 0 };
+  it("stays quiet before the 3rd finished match", () => {
+    for (const finished of [0, 1, 2]) expect(backupAskDue({ ...base, finished })).toBeNull();
+  });
+  it("asks once the 3rd match is finished", () => expect(backupAskDue(base)).toBe(3));
+  it("keeps the first ask up until it is answered", () => expect(backupAskDue({ ...base, finished: 7 })).toBe(3));
+  it("stays quiet after Not now, all the way to 9 matches", () => {
+    for (const finished of [3, 4, 9]) expect(backupAskDue({ ...base, finished, asked: 3 })).toBeNull();
+  });
+  it("asks one more time at 10 matches", () => {
+    expect(backupAskDue({ ...base, finished: 10, asked: 3 })).toBe(10);
+    expect(backupAskDue({ ...base, finished: 14, asked: 3 })).toBe(10);
+  });
+  it("never asks again after the 10-match ask", () => {
+    for (const finished of [10, 11, 50, 500]) expect(backupAskDue({ ...base, finished, asked: 10 })).toBeNull();
+  });
+  it("asks a long-time player only once", () => {
+    expect(backupAskDue({ ...base, finished: 12 })).toBe(10);
+    expect(backupAskDue({ ...base, finished: 12, asked: 10 })).toBeNull();
+  });
+  it("never asks a signed-in phone or one without accounts", () => {
+    expect(backupAskDue({ ...base, finished: 10, signedIn: true })).toBeNull();
+    expect(backupAskDue({ ...base, finished: 10, supported: false })).toBeNull();
+  });
+  it("counts only finished real matches", () => {
+    const ms = [
+      { status: "done" }, { status: "done" }, { status: "live" }, { status: "break" },
+      { status: "done", demo: true as const }, { status: "done", demo: true as const, practice: true as const },
+    ];
+    expect(finishedReal(ms)).toBe(2);
+    expect(backupAskDue({ ...base, finished: finishedReal(ms) })).toBeNull();
+    expect(backupAskDue({ ...base, finished: finishedReal([...ms, { status: "done" }]) })).toBe(3);
+  });
+  it("puts the count in the title", () => expect(backupAskTitle(3)).toBe("Back up your 3 matches?"));
+});
+
+describe("in-app review ask", () => {
+  const base = { finished: 3, used: 0, justFinished: true, demo: false, backupIsNew: false };
+  it("stays quiet before the 3rd finished match", () => {
+    for (const finished of [0, 1, 2]) expect(reviewAskDue({ ...base, finished })).toBeNull();
+  });
+  it("is due on the 3rd finished match", () => expect(reviewAskDue(base)).toBe(3));
+  it("waits a match when the backup ask first shows on this one", () => {
+    expect(reviewAskDue({ ...base, backupIsNew: true })).toBeNull();
+    expect(reviewAskDue({ ...base, finished: 4 })).toBe(3);
+  });
+  it("only counts the backup ask as new on the match that reaches its mark", () => {
+    expect(backupAskIsNew(3, 3)).toBe(true);
+    expect(backupAskIsNew(3, 4)).toBe(false);
+    expect(backupAskIsNew(10, 10)).toBe(true);
+    expect(backupAskIsNew(null, 3)).toBe(false);
+  });
+  it("never asks for a demo, a practice over or an old result", () => {
+    expect(reviewAskDue({ ...base, demo: true })).toBeNull();
+    expect(reviewAskDue({ ...base, justFinished: false })).toBeNull();
+  });
+  it("after a missed first chance, waits for the 8th match", () => {
+    const used = reviewUsedAfter(3, false);
+    expect(used).toBe(3);
+    for (const finished of [4, 5, 6, 7]) expect(reviewAskDue({ ...base, finished, used })).toBeNull();
+    expect(reviewAskDue({ ...base, finished: 8, used })).toBe(8);
+    expect(reviewAskDue({ ...base, finished: 9, used })).toBe(8);
+  });
+  it("never asks again once the dialog was requested", () => {
+    const used = reviewUsedAfter(3, true);
+    for (const finished of [4, 8, 9, 30]) expect(reviewAskDue({ ...base, finished, used })).toBeNull();
+  });
+  it("never asks again after the second chance, hit or miss", () => {
+    for (const requested of [true, false]) {
+      const used = reviewUsedAfter(8, requested);
+      for (const finished of [8, 9, 100]) expect(reviewAskDue({ ...base, finished, used })).toBeNull();
+    }
+  });
+  it("gives a long-time player one chance only", () => {
+    expect(reviewAskDue({ ...base, finished: 20 })).toBe(8);
+    expect(reviewAskDue({ ...base, finished: 21, used: reviewUsedAfter(8, false) })).toBeNull();
+  });
+  it("treats a match as just finished for ten minutes", () => {
+    const now = 1_000_000_000;
+    expect(justFinished({ status: "done", createdAt: 0, editedAt: now - 5000 }, now)).toBe(true);
+    expect(justFinished({ status: "done", createdAt: 0, editedAt: now - RESULT_FRESH_MS - 1 }, now)).toBe(false);
+    expect(justFinished({ status: "live", createdAt: 0, editedAt: now }, now)).toBe(false);
+    expect(justFinished({ status: "done", createdAt: now - 1000 }, now)).toBe(true);
   });
 });

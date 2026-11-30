@@ -6,7 +6,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookOpen, Mic, Radio, SlidersHorizontal, type LucideIcon } from "@/ui/icons";
 import { useStore } from "@/lib/store";
 import { navigate } from "@/lib/nav";
-import { C, Press, PrimaryButton, Txt, tw } from "./ui";
+import { startPractice } from "@/lib/demo";
+import { PRACTICE_LABEL } from "@shared/practice";
+import { C, GhostButton, Press, PrimaryButton, Txt, tw } from "./ui";
 
 const KEY = "gully-onboarded";
 const useIntro = create<{ open: boolean }>(() => ({ open: false }));
@@ -77,8 +79,9 @@ export function Onboarding() {
         <View style={tw`flex-row justify-center gap-2 mb-5`}>
           {SLIDES.map((s, k) => <View key={s.title} style={{ height: 8, width: k === i ? 24 : 8, borderRadius: 4, backgroundColor: k === i ? C.sun : C.line }} />)}
         </View>
-        <View style={tw`px-5`}>
+        <View style={tw`gap-2 px-5`}>
           <PrimaryButton onPress={next}>{last ? "Start my first match" : "Next"}</PrimaryButton>
+          {last && <GhostButton onPress={() => { done(false); startPractice(); }}>{PRACTICE_LABEL}</GhostButton>}
         </View>
       </Animated.View>
     </Modal>

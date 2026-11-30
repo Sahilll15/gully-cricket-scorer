@@ -17,6 +17,7 @@ import { useStore } from "@/lib/store";
 import { navigate, screenOf, setNavRef, stackNames } from "@/lib/nav";
 import { initDevice } from "@/lib/device";
 import { trackScreen } from "@/lib/track";
+import { initCrash } from "@/lib/crash";
 import mobileAds from "react-native-google-mobile-ads";
 import { startAccountSync } from "@/lib/account";
 import { liveSupported, publish } from "@/lib/live";
@@ -25,8 +26,18 @@ import { ShareHost } from "@/ui/ShareHost";
 import { Onboarding } from "@/ui/Onboarding";
 import { InviteSheet } from "@/screens/groups";
 import { C } from "@/ui/ui";
+import { dropPractice } from "@shared/practice";
+
+// A practice over left behind by a closed app is cleared before anything shows it.
+function clearPractice() {
+  const s = useStore.getState(), kept = dropPractice(s.matches);
+  if (kept === s.matches) return;
+  const gone = !kept.some((m) => m.id === s.viewId);
+  useStore.setState({ matches: kept, ...(gone && ["live", "scorecard", "result"].includes(s.screen) ? { screen: "home" as const, viewId: null } : {}) });
+}
 
 void SplashScreen.preventAutoHideAsync();
+initCrash();
 
 // Keeps one broadcast channel open per match that is being shared, and pushes every change.
 function LivePublisher() {
@@ -65,7 +76,7 @@ export default function Root() {
   const nav = useNavigationContainerRef();
 
   useEffect(() => {
-    void Promise.all([initDevice(), hydrated()]).then(() => { resume.current = useStore.getState().screen; setReady(true); });
+    void Promise.all([initDevice(), hydrated()]).then(() => { clearPractice(); resume.current = useStore.getState().screen; setReady(true); });
   }, []);
   useEffect(() => { setNavRef(nav); }, [nav]);
   useEffect(() => { void mobileAds().initialize().catch(() => {}); }, []);
